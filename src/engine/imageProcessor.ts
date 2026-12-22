@@ -32,6 +32,8 @@ export function applyAdjustmentsToPixels(
     temperature,
     sharpness,
     vibrance,
+    clarity,
+    noiseReduction,
   } = adjustments;
 
   const hasExposure = exposure !== 0;
@@ -43,6 +45,8 @@ export function applyAdjustmentsToPixels(
   const hasSat = saturation !== 0;
   const hasVib = vibrance !== 0;
   const hasSharpness = sharpness > 0;
+  const hasClarity = clarity > 0;
+  const hasNoiseReduction = noiseReduction > 0;
 
   if (
     !hasExposure &&
@@ -53,7 +57,9 @@ export function applyAdjustmentsToPixels(
     !hasTemp &&
     !hasSat &&
     !hasVib &&
-    !hasSharpness
+    !hasSharpness &&
+    !hasClarity &&
+    !hasNoiseReduction
   ) {
     out.set(src);
     return out;
@@ -109,7 +115,7 @@ export function applyAdjustmentsToPixels(
   }
 
   // Working float pass or direct byte pass
-  const working = hasSharpness ? new Uint8ClampedArray(len) : out;
+  const working = (hasSharpness || hasClarity || hasNoiseReduction) ? new Uint8ClampedArray(len) : out;
 
   for (let i = 0; i < len; i += 4) {
     let r = scalarLut[src[i]];
@@ -190,7 +196,28 @@ export function applyAdjustmentsToPixels(
     working[i + 3] = a;
   }
 
-  // 8. Sharpness via 3x3 unsharp mask kernel
+  // 8. Local clarity and denoise use a bounded 3x3 neighborhood pass.
+  if (hasClarity || hasNoiseReduction) {
+    const rowStride = width * 4;
+    out.set(working);
+    const denoise = noiseReduction / 100;
+    const clarityAmount = (clarity / 100) * 0.85;
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const idx = y * rowStride + x * 4;
+        const neighbors = [idx - rowStride, idx + rowStride, idx - 4, idx + 4];
+        for (let c = 0; c < 3; c++) {
+          const center = working[idx + c];
+          const average = (working[neighbors[0] + c] + working[neighbors[1] + c] + working[neighbors[2] + c] + working[neighbors[3] + c]) / 4;
+          const difference = center - average;
+          const smoothed = center - difference * denoise * 0.42;
+          out[idx + c] = clamp255(smoothed + difference * clarityAmount);
+        }
+      }
+    }
+  }
+
+  // 9. Sharpness via 3x3 unsharp mask kernel
   if (hasSharpness) {
     const amount = (sharpness / 100) * 1.4;
     const rowStride = width * 4;
