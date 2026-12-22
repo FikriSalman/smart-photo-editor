@@ -19,6 +19,8 @@ export interface Adjustments {
   temperature: number; // -100 to +100
   sharpness: number; // 0 to +100
   vibrance: number; // -100 to +100
+  clarity: number; // 0 to +100
+  noiseReduction: number; // 0 to +100
 }
 
 export const DEFAULT_ADJUSTMENTS: Adjustments = {
@@ -31,6 +33,8 @@ export const DEFAULT_ADJUSTMENTS: Adjustments = {
   temperature: 0,
   sharpness: 0,
   vibrance: 0,
+  clarity: 0,
+  noiseReduction: 0,
 };
 
 export type AdjustmentKey = keyof Adjustments;
@@ -206,6 +210,26 @@ export const SLIDER_DEFINITIONS: SliderMeta[] = [
     trackType: 'temperature',
   },
   {
+    key: 'clarity',
+    label: 'Clarity',
+    min: 0,
+    max: 100,
+    step: 1,
+    group: 'detail',
+    description: 'Meningkatkan kontras lokal pada tekstur dan detail menengah.',
+    trackType: 'neutral',
+  },
+  {
+    key: 'noiseReduction',
+    label: 'Noise Reduction',
+    min: 0,
+    max: 100,
+    step: 1,
+    group: 'detail',
+    description: 'Mengurangi bintik/noise dengan penghalusan lokal yang terkontrol.',
+    trackType: 'neutral',
+  },
+  {
     key: 'sharpness',
     label: 'Sharpness',
     min: 0,
@@ -227,7 +251,9 @@ export function areAdjustmentsEqual(a: Adjustments, b: Adjustments): boolean {
     a.shadows === b.shadows &&
     a.temperature === b.temperature &&
     a.sharpness === b.sharpness &&
-    a.vibrance === b.vibrance
+    a.vibrance === b.vibrance &&
+    a.clarity === b.clarity &&
+    a.noiseReduction === b.noiseReduction
   );
 }
 
