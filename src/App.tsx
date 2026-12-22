@@ -304,6 +304,24 @@ export function App() {
     [activePhotoId, scheduleThumbnailSync],
   );
 
+  const handleApplyPreset = useCallback((preset: Adjustments) => {
+    if (!activePhotoId) return;
+    const target = photosRef.current.find((p) => p.id === activePhotoId);
+    if (!target) return;
+    const nextAdj = cloneAdjustments(preset);
+    const { history, historyIndex } = pushHistory(target, nextAdj);
+    setPhotos((prev) => prev.map((p) => p.id === activePhotoId ? {
+      ...p,
+      adjustments: nextAdj,
+      isAutoApplied: false,
+      status: isDefaultAdjustments(nextAdj) ? 'original' : 'edited',
+      history,
+      historyIndex,
+    } : p));
+    void refreshPhotoThumbnailNow(target, nextAdj);
+    showToast('Preset diterapkan. Anda masih bisa mengubah setiap slider.', 'success');
+  }, [activePhotoId, refreshPhotoThumbnailNow, showToast]);
+
   // Commit current adjustments to photo's Undo history on pointer release
   const handleCommitAdjustment = useCallback(() => {
     if (!activePhotoId) return;
@@ -936,6 +954,7 @@ export function App() {
           onCommitAdjustment={handleCommitAdjustment}
           onResetSingleSlider={handleResetSingleSlider}
           onAutoBrightness={() => void handleAutoBrightnessSingle()}
+          onApplyPreset={handleApplyPreset}
           onRevertToAuto={() => void handleRevertToAuto()}
           onApplyToAll={() => void handleApplyToAll()}
           onReset={() => void handleResetActivePhoto()}
