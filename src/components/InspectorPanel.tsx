@@ -1,0 +1,432 @@
+import {
+  Copy,
+  Redo2,
+  RotateCcw,
+  Sparkles,
+  Undo2,
+  X,
+} from 'lucide-react';
+import {
+  DEFAULT_ADJUSTMENTS,
+  SLIDER_DEFINITIONS,
+  type AdjustmentKey,
+  type Adjustments,
+  type PhotoItem,
+  type SliderMeta,
+} from '../engine/types';
+import { HistogramChart } from './HistogramChart';
+
+interface InspectorPanelProps {
+  photo: PhotoItem | null;
+  liveHistogram: number[] | null;
+  liveRgbHistogram: { r: number[]; g: number[]; b: number[] } | null;
+  totalPhotos: number;
+  isProcessing: boolean;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+  onChangeAdjustment: (key: AdjustmentKey, value: number) => void;
+  onCommitAdjustment: () => void;
+  onResetSingleSlider: (key: AdjustmentKey) => void;
+  onAutoBrightness: () => void;
+  onRevertToAuto: () => void;
+  onApplyToAll: () => void;
+  onReset: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+}
+
+function getSliderTrackStyle(meta: SliderMeta, value: number): string {
+  const pct = ((value - meta.min) / (meta.max - meta.min)) * 100;
+
+  if (meta.trackType === 'temperature') {
+    return 'linear-gradient(90deg, #3b82f6 0%, #6b7280 50%, #f59e0b 100%)';
+  }
+  if (meta.trackType === 'saturation') {
+    return 'linear-gradient(90deg, #52525b 0%, #8b9bb0 35%, #e11d48 68%, #f59e0b 100%)';
+  }
+  if (meta.trackType === 'vibrance') {
+    return 'linear-gradient(90deg, #52525b 0%, #2dd4bf 55%, #2f80ed 100%)';
+  }
+
+  // Neutral bipolar (-100..100) or unipolar (0..100)
+  if (meta.min < 0) {
+    const center = 50;
+    const start = Math.min(center, pct);
+    const end = Math.max(center, pct);
+    return `linear-gradient(90deg, #32323a 0%, #32323a ${start}%, #2f80ed ${start}%, #2f80ed ${end}%, #32323a ${end}%, #32323a 100%)`;
+  }
+  return `linear-gradient(90deg, #2f80ed 0%, #2f80ed ${pct}%, #32323a ${pct}%, #32323a 100%)`;
+}
+
+function SliderRow({
+  meta,
+  value,
+  autoValue,
+  disabled,
+  onChange,
+  onCommit,
+  onResetSingle,
+}: {
+  meta: SliderMeta;
+  value: number;
+  autoValue: number | null;
+  disabled: boolean;
+  onChange: (v: number) => void;
+  onCommit: () => void;
+  onResetSingle: () => void;
+}) {
+  const autoPct =
+    autoValue !== null ? ((autoValue - meta.min) / (meta.max - meta.min)) * 100 : null;
+  const isModifiedFromAuto = autoValue !== null && value !== autoValue;
+  const isNonZero = value !== DEFAULT_ADJUSTMENTS[meta.key];
+
+  return (
+    <div className="py-1.5 group">
+      <div className="flex items-center justify-between mb-1.5">
+        <button
+          type="button"
+          onDoubleClick={onResetSingle}
+          className="flex items-center gap-1.5 text-[12px] text-[#d4d4dc] hover:text-white transition-colors cursor-pointer"
+          title={`${meta.description} (Klik ganda untuk reset)`}
+        >
+          <span className={meta.key === 'brightness' ? 'font-semibold text-white' : 'font-medium'}>
+            {meta.label}
+          </span>
+          {autoValue !== null && autoValue !== 0 && (
+            <span
+              className={`text-[9px] px-1 rounded font-mono ${
+                isModifiedFromAuto
+                  ? 'bg-amber-500/20 text-amber-300'
+                  : 'bg-emerald-500/20 text-emerald-300'
+              }`}
+              title={`Nilai Auto Brightness: ${autoValue > 0 ? `+${autoValue}` : autoValue}`}
+            >
+              Auto {autoValue > 0 ? `+${autoValue}` : autoValue}
+            </span>
+          )}
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          {isNonZero && (
+            <button
+              type="button"
+              onClick={onResetSingle}
+              className="opacity-0 group-hover:opacity-100 text-[10px] text-[#8d8d96] hover:text-white transition-opacity cursor-pointer"
+              title={`Reset ${meta.label}`}
+            >
+              <RotateCcw className="w-3 h-3" />
+            </button>
+          )}
+          <span
+            className={`text-[11px] font-mono tabular-nums min-w-[34px] text-right ${
+              isNonZero ? 'text-white font-medium' : 'text-[#7e7e88]'
+            }`}
+          >
+            {value > 0 && meta.min < 0 ? `+${value}` : value}
+          </span>
+        </div>
+      </div>
+
+      <div className="relative flex items-center h-4">
+        <div
+          className="w-full h-[4px] rounded-full relative"
+          style={{ background: getSliderTrackStyle(meta, value) }}
+        >
+          {/* Center zero tick for bipolar sliders */}
+          {meta.min < 0 && (
+            <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[1px] h-[8px] bg-[#6e6e78] pointer-events-none" />
+          )}
+          {/* Subtle Auto Brightness target marker */}
+          {autoPct !== null && autoValue !== 0 && (
+            <span
+              className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 w-[3px] h-[9px] rounded-sm bg-emerald-400/90 pointer-events-none"
+              style={{ left: `${autoPct}%` }}
+              title={`Posisi Auto: ${autoValue}`}
+            />
+          )}
+        </div>
+        <input
+          id={`slider-${meta.key}`}
+          type="range"
+          min={meta.min}
+          max={meta.max}
+          step={meta.step}
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(Number(e.target.value))}
+          onPointerUp={onCommit}
+          onKeyUp={onCommit}
+          className="studio-slider absolute inset-0"
+          aria-label={meta.label}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function InspectorPanel({
+  photo,
+  liveHistogram,
+  liveRgbHistogram,
+  totalPhotos,
+  isProcessing,
+  mobileOpen,
+  onCloseMobile,
+  onChangeAdjustment,
+  onCommitAdjustment,
+  onResetSingleSlider,
+  onAutoBrightness,
+  onRevertToAuto,
+  onApplyToAll,
+  onReset,
+  onUndo,
+  onRedo,
+}: InspectorPanelProps) {
+  const canUndo = photo ? photo.historyIndex > 0 : false;
+  const canRedo = photo ? photo.historyIndex < photo.history.length - 1 : false;
+
+  const isAdjustedFromAuto = (() => {
+    if (!photo || !photo.isAutoApplied || !photo.autoAdjustments) return false;
+    const keys = Object.keys(photo.adjustments) as (keyof Adjustments)[];
+    return keys.some((k) => photo.adjustments[k] !== photo.autoAdjustments![k]);
+  })();
+
+  const lightSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'light');
+  const colorSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'color');
+  const detailSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'detail');
+
+  const panelBody = (
+    <aside className="flex flex-col h-full bg-[#1c1c1f] border-l border-[#2e2e34] w-[296px] shrink-0 no-select">
+      {/* Header */}
+      <div className="px-3.5 h-11 border-b border-[#2e2e34] flex items-center justify-between shrink-0">
+        <span className="text-[12px] font-semibold uppercase tracking-wider text-[#d4d4dc]">
+          Adjustments
+        </span>
+        <div className="flex items-center gap-1">
+          <button
+            id="btn-panel-undo"
+            onClick={onUndo}
+            disabled={!canUndo || isProcessing}
+            className="p-1.5 rounded text-[#a1a1aa] hover:text-white hover:bg-[#2a2a30] disabled:opacity-30 transition-colors cursor-pointer"
+            title="Undo (Ctrl+Z)"
+          >
+            <Undo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            id="btn-panel-redo"
+            onClick={onRedo}
+            disabled={!canRedo || isProcessing}
+            className="p-1.5 rounded text-[#a1a1aa] hover:text-white hover:bg-[#2a2a30] disabled:opacity-30 transition-colors cursor-pointer"
+            title="Redo (Ctrl+Y)"
+          >
+            <Redo2 className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={onCloseMobile}
+            className="xl:hidden p-1.5 rounded text-[#a1a1aa] hover:text-white hover:bg-[#2a2a30]"
+            aria-label="Close panel"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable controls */}
+      <div className="flex-1 overflow-y-auto px-3.5 py-2.5 space-y-3">
+        {/* Live Histogram */}
+        {photo && (
+          <HistogramChart
+            histogram={liveHistogram ?? photo.analysis?.histogram ?? []}
+            rgbHistogram={liveRgbHistogram ?? photo.analysis?.rgbHistogram}
+            height={54}
+            label="Histogram Cahaya"
+          />
+        )}
+
+        {/* Primary Smart Auto Brightness & Actions */}
+        <div className="space-y-2">
+          <button
+            id="btn-auto-brightness"
+            onClick={onAutoBrightness}
+            disabled={!photo || isProcessing}
+            className="w-full h-9 rounded-lg bg-[#2f80ed] hover:bg-[#4390f5] text-white text-[12.5px] font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Auto Brightness</span>
+          </button>
+
+          {/* Auto Analysis Diagnostics Pill */}
+          {photo?.analysis && (
+            <div className="rounded-lg bg-[#232328] border border-[#31313a] p-2.5 text-[11px] space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#8d8d96]">Analisis Foto</span>
+                <span
+                  className={`font-medium px-1.5 py-0.5 rounded text-[10px] ${
+                    photo.analysis.condition === 'very_dark' ||
+                    photo.analysis.condition === 'dark'
+                      ? 'bg-amber-500/20 text-amber-300'
+                      : photo.analysis.condition === 'very_bright' ||
+                          photo.analysis.condition === 'bright'
+                        ? 'bg-sky-500/20 text-sky-300'
+                        : 'bg-emerald-500/20 text-emerald-300'
+                  }`}
+                >
+                  {photo.analysis.conditionLabel}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[#a1a1aa] font-mono text-[10.5px]">
+                <span>Luminance: {photo.analysis.meanLuminance}/255</span>
+                <span>
+                  Target:{' '}
+                  <strong className="text-emerald-300">
+                    {photo.analysis.estimatedMeanAfter}
+                  </strong>
+                </span>
+              </div>
+              {photo.isAutoApplied && (
+                <div className="pt-1 border-t border-[#2f2f38] flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-[#9898a0]">
+                    {isAdjustedFromAuto
+                      ? 'Diubah manual dari Auto'
+                      : 'Auto aktif — slider tetap bebas'}
+                  </span>
+                  {isAdjustedFromAuto && (
+                    <button
+                      id="btn-revert-auto"
+                      onClick={onRevertToAuto}
+                      className="text-[10px] font-medium text-[#68a9ff] hover:text-white underline cursor-pointer shrink-0"
+                    >
+                      Ke Auto
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              id="btn-apply-to-all"
+              onClick={onApplyToAll}
+              disabled={!photo || totalPhotos < 2 || isProcessing}
+              className="h-8 rounded-md bg-[#26262c] hover:bg-[#313139] border border-[#363640] text-[11.5px] font-medium text-[#e4e4e7] flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              title="Salin pengaturan foto ini ke semua foto lain"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Apply to All</span>
+            </button>
+            <button
+              id="btn-reset-photo"
+              onClick={onReset}
+              disabled={!photo || isProcessing}
+              className="h-8 rounded-md bg-[#26262c] hover:bg-[#313139] border border-[#363640] text-[11.5px] font-medium text-[#e4e4e7] flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              title="Kembalikan foto ke kondisi awal"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+          </div>
+        </div>
+
+        {!photo ? (
+          <div className="py-10 text-center text-[12px] text-[#73737d]">
+            Unggah atau pilih foto untuk mulai mengatur pencahayaan dan warna.
+          </div>
+        ) : (
+          <>
+            {/* Light Group */}
+            <section className="pt-2 border-t border-[#2b2b32]">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.09em] text-[#8d8d96] mb-1">
+                Light &amp; Tone
+              </h3>
+              {lightSliders.map((meta) => (
+                <SliderRow
+                  key={meta.key}
+                  meta={meta}
+                  value={photo.adjustments[meta.key]}
+                  autoValue={
+                    photo.isAutoApplied && photo.autoAdjustments
+                      ? photo.autoAdjustments[meta.key]
+                      : null
+                  }
+                  disabled={isProcessing}
+                  onChange={(v) => onChangeAdjustment(meta.key, v)}
+                  onCommit={onCommitAdjustment}
+                  onResetSingle={() => onResetSingleSlider(meta.key)}
+                />
+              ))}
+            </section>
+
+            {/* Color Group */}
+            <section className="pt-2 border-t border-[#2b2b32]">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.09em] text-[#8d8d96] mb-1">
+                Color
+              </h3>
+              {colorSliders.map((meta) => (
+                <SliderRow
+                  key={meta.key}
+                  meta={meta}
+                  value={photo.adjustments[meta.key]}
+                  autoValue={
+                    photo.isAutoApplied && photo.autoAdjustments
+                      ? photo.autoAdjustments[meta.key]
+                      : null
+                  }
+                  disabled={isProcessing}
+                  onChange={(v) => onChangeAdjustment(meta.key, v)}
+                  onCommit={onCommitAdjustment}
+                  onResetSingle={() => onResetSingleSlider(meta.key)}
+                />
+              ))}
+            </section>
+
+            {/* Detail Group */}
+            <section className="pt-2 border-t border-[#2b2b32]">
+              <h3 className="text-[10px] font-semibold uppercase tracking-[0.09em] text-[#8d8d96] mb-1">
+                Detail
+              </h3>
+              {detailSliders.map((meta) => (
+                <SliderRow
+                  key={meta.key}
+                  meta={meta}
+                  value={photo.adjustments[meta.key]}
+                  autoValue={
+                    photo.isAutoApplied && photo.autoAdjustments
+                      ? photo.autoAdjustments[meta.key]
+                      : null
+                  }
+                  disabled={isProcessing}
+                  onChange={(v) => onChangeAdjustment(meta.key, v)}
+                  onCommit={onCommitAdjustment}
+                  onResetSingle={() => onResetSingleSlider(meta.key)}
+                />
+              ))}
+            </section>
+          </>
+        )}
+      </div>
+
+      {/* Subtle footer tip */}
+      <div className="px-3.5 py-2 border-t border-[#2b2b32] text-[10px] text-[#73737d] flex items-center justify-between">
+        <span>Double-click label untuk reset</span>
+        <span className="font-mono">Ctrl+Z</span>
+      </div>
+    </aside>
+  );
+
+  return (
+    <>
+      <div className="hidden xl:flex h-full">{panelBody}</div>
+
+      {mobileOpen && (
+        <div className="xl:hidden fixed inset-0 z-50 flex justify-end">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-[1px]"
+            onClick={onCloseMobile}
+          />
+          <div className="relative z-10 h-full shadow-2xl">{panelBody}</div>
+        </div>
+      )}
+    </>
+  );
+}
