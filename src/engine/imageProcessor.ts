@@ -217,6 +217,9 @@ export function applyAdjustmentsToPixels(
     }
   }
 
+  // Feed clarity/denoise output into the sharpness pass when both are enabled.
+  if ((hasClarity || hasNoiseReduction) && hasSharpness) working.set(out);
+
   // 9. Sharpness via 3x3 unsharp mask kernel
   if (hasSharpness) {
     const amount = (sharpness / 100) * 1.4;
