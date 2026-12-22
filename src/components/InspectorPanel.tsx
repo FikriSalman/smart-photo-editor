@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   Copy,
   Redo2,
@@ -28,6 +29,7 @@ interface InspectorPanelProps {
   onCommitAdjustment: () => void;
   onResetSingleSlider: (key: AdjustmentKey) => void;
   onAutoBrightness: () => void;
+  onApplyPreset: (preset: Adjustments) => void;
   onRevertToAuto: () => void;
   onApplyToAll: () => void;
   onReset: () => void;
@@ -176,12 +178,40 @@ export function InspectorPanel({
   onCommitAdjustment,
   onResetSingleSlider,
   onAutoBrightness,
+  onApplyPreset,
   onRevertToAuto,
   onApplyToAll,
   onReset,
   onUndo,
   onRedo,
 }: InspectorPanelProps) {
+  const [savedPresets, setSavedPresets] = useState<{ name: string; adjustments: Adjustments }[]>([]);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('smart-photo-editor-wedding-presets');
+      if (raw) setSavedPresets(JSON.parse(raw));
+    } catch {
+      setSavedPresets([]);
+    }
+  }, []);
+
+  const weddingPresets: { name: string; description: string; adjustments: Adjustments }[] = [
+    { name: 'Soft Romantic', description: 'Lembut, hangat, dan pastel', adjustments: { ...DEFAULT_ADJUSTMENTS, brightness: 9, contrast: -12, saturation: -8, exposure: 7, highlights: -18, shadows: 20, temperature: 13, vibrance: 8, clarity: 10, sharpness: 12 } },
+    { name: 'Bright Airy', description: 'Terang, bersih, dan ringan', adjustments: { ...DEFAULT_ADJUSTMENTS, brightness: 16, contrast: -8, saturation: -5, exposure: 12, highlights: -22, shadows: 24, temperature: 5, vibrance: 10, clarity: 8, sharpness: 10 } },
+    { name: 'Warm Golden', description: 'Nuansa keemasan saat senja', adjustments: { ...DEFAULT_ADJUSTMENTS, brightness: 5, contrast: 8, saturation: 7, exposure: 4, highlights: -12, shadows: 12, temperature: 24, vibrance: 13, clarity: 14, sharpness: 16 } },
+    { name: 'Classic Cream', description: 'Netral, creamy, dan elegan', adjustments: { ...DEFAULT_ADJUSTMENTS, brightness: 7, contrast: -5, saturation: -12, exposure: 5, highlights: -20, shadows: 17, temperature: 9, vibrance: 5, clarity: 7, sharpness: 11 } },
+    { name: 'Moody Wedding', description: 'Kontras lembut dan dramatis', adjustments: { ...DEFAULT_ADJUSTMENTS, brightness: -4, contrast: 18, saturation: -10, exposure: -3, highlights: -25, shadows: 9, temperature: 7, vibrance: 3, clarity: 22, sharpness: 18 } },
+  ];
+
+  const saveCurrentPreset = () => {
+    if (!photo) return;
+    const name = window.prompt('Nama preset wedding:');
+    if (!name?.trim()) return;
+    const next = [...savedPresets, { name: name.trim(), adjustments: { ...photo.adjustments } }];
+    setSavedPresets(next);
+    localStorage.setItem('smart-photo-editor-wedding-presets', JSON.stringify(next));
+  };
+
   const canUndo = photo ? photo.historyIndex > 0 : false;
   const canRedo = photo ? photo.historyIndex < photo.history.length - 1 : false;
 
@@ -255,7 +285,47 @@ export function InspectorPanel({
             <span>Auto Brightness</span>
           </button>
 
-          {/* Auto Analysis Diagnostics Pill */}
+          {/* Wedding color presets */}
+        <section className="rounded-lg border border-[#3a3037] bg-[#251f25] p-2.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-[11px] font-semibold text-[#f4dce7]">Wedding Presets</div>
+              <div className="text-[9px] text-[#a99aa2]">Terapkan lalu edit manual</div>
+            </div>
+            <button type="button" onClick={saveCurrentPreset} disabled={!photo || isProcessing}
+              className="text-[10px] px-2 py-1 rounded bg-[#44313c] hover:bg-[#59404d] text-[#ffe8f1] disabled:opacity-40">
+              + Simpan preset
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {weddingPresets.map((preset) => (
+              <button key={preset.name} type="button" onClick={() => onApplyPreset(preset.adjustments)}
+                disabled={!photo || isProcessing} title={preset.description}
+                className="text-left rounded-md border border-[#493943] bg-[#302630] hover:bg-[#493441] px-2 py-1.5 disabled:opacity-40">
+                <span className="block text-[10px] font-medium text-[#f4e5ec]">{preset.name}</span>
+                <span className="block text-[9px] text-[#b9a9b1]">{preset.description}</span>
+              </button>
+            ))}
+          </div>
+          {savedPresets.length > 0 && (
+            <div className="pt-1 border-t border-[#493943] space-y-1">
+              <div className="text-[9px] uppercase tracking-wide text-[#b9a9b1]">Preset tersimpan</div>
+              {savedPresets.map((preset, index) => (
+                <div key={index} className="flex items-center gap-1">
+                  <button type="button" onClick={() => onApplyPreset(preset.adjustments)} disabled={!photo || isProcessing}
+                    className="flex-1 text-left text-[10px] text-[#f4e5ec] hover:text-white truncate">{preset.name}</button>
+                  <button type="button" onClick={() => {
+                    const next = savedPresets.filter((_, i) => i !== index);
+                    setSavedPresets(next);
+                    localStorage.setItem('smart-photo-editor-wedding-presets', JSON.stringify(next));
+                  }} className="text-[10px] text-[#b9a9b1] hover:text-red-300 px-1" aria-label={`Hapus preset ${preset.name}`}>Hapus</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Auto Analysis Diagnostics Pill */}
           {photo?.analysis && (
             <div className="rounded-lg bg-[#232328] border border-[#31313a] p-2.5 text-[11px] space-y-1.5">
               <div className="flex items-center justify-between gap-2">
