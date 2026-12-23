@@ -178,6 +178,7 @@ export function CanvasStage({
       imageData.width,
       imageData.height,
       photo.adjustments,
+      photo.selectionMask,
     );
 
     const ctx = editedCanvas.getContext('2d');
