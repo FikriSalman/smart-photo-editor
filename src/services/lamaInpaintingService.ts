@@ -5,6 +5,7 @@ type OrtSession = {
   run(feeds: Record<string, unknown>): Promise<Record<string, OrtTensor>>;
 };
 type OrtApi = {
+  env?: { wasm?: { wasmPaths?: string } };
   Tensor: new (type: string, data: Float32Array, dims: number[]) => unknown;
   InferenceSession: { create(model: ArrayBuffer, options: Record<string, unknown>): Promise<OrtSession> };
 };
@@ -18,13 +19,19 @@ let sessionPromise: Promise<OrtSession> | null = null;
 function getOrt(): Promise<OrtApi> {
   if (!runtimePromise) runtimePromise = new Promise((resolve, reject) => {
     const existing = (window as unknown as { ort?: OrtApi }).ort;
-    if (existing) { resolve(existing); return; }
+    if (existing) {
+      if (existing.env?.wasm) existing.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/';
+      resolve(existing); return;
+    }
     const script = document.createElement('script');
     script.src = ORT_SCRIPT;
     script.async = true;
     script.onload = () => {
       const api = (window as unknown as { ort?: OrtApi }).ort;
-      if (api) resolve(api);
+      if (api) {
+        if (api.env?.wasm) api.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/';
+        resolve(api);
+      }
       else reject(new Error('Runtime AI inpainting tidak berhasil dimuat.'));
     };
     script.onerror = () => reject(new Error('Gagal memuat runtime AI. Periksa koneksi internet.'));
