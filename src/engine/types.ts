@@ -87,7 +87,8 @@ export type NavSection =
   | 'editor'
   | 'export'
   | 'upscale'
-  | 'history';
+  | 'history'
+  | 'layers';
 
 export type ExportFormat = 'image/jpeg' | 'image/png' | 'image/webp';
 

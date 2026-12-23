@@ -37,6 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'export', label: 'Export', icon: Download, subtitle: 'Single & ZIP' },
   { id: 'upscale', label: 'AI Upscale', icon: Sparkles, subtitle: 'Perbesar resolusi foto' },
   { id: 'history', label: 'Project History', icon: History, subtitle: 'Riwayat & pemulihan edit' },
+  { id: 'layers', label: 'Layers & Mask', icon: Layers, subtitle: 'Gabung gambar & mask' },
 ];
 
 export function Sidebar({

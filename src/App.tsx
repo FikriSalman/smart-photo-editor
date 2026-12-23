@@ -33,6 +33,7 @@ import { PhotosGridView } from './components/PhotosGridView';
 import { ExportView } from './components/ExportView';
 import { UpscaleView } from './components/UpscaleView';
 import { ProjectHistoryView } from './components/ProjectHistoryView';
+import { LayersMaskView } from './components/LayersMaskView';
 import { loadLocalProject, saveLocalProject, clearLocalProject } from './services/projectStorage';
 
 interface Toast {
@@ -1163,6 +1164,8 @@ export function App() {
             onRestore={handleRestoreHistoryStep}
           />
         )}
+
+        {activeSection === 'layers' && <LayersMaskView />}
 
         {activeSection === 'export' && (
           <ExportView
