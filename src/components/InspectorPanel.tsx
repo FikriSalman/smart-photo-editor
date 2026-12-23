@@ -187,6 +187,7 @@ export function InspectorPanel({
   onRedo,
 }: InspectorPanelProps) {
   const [savedPresets, setSavedPresets] = useState<{ name: string; adjustments: Adjustments }[]>([]);
+  const [activePresetName, setActivePresetName] = useState<string | null>(null);
   useEffect(() => {
     try {
       const raw = localStorage.getItem('smart-photo-editor-wedding-presets');
@@ -237,13 +238,6 @@ export function InspectorPanel({
   const lightSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'light');
   const colorSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'color');
   const detailSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'detail');
-  const activePresetName = photo
-    ? [...weddingPresets, ...savedPresets].find((preset) =>
-        (Object.keys(preset.adjustments) as (keyof Adjustments)[]).every(
-          (key) => photo.adjustments[key] === preset.adjustments[key],
-        ),
-      )?.name ?? null
-    : null;
 
 
   const panelBody = (
@@ -324,7 +318,7 @@ export function InspectorPanel({
             {weddingPresets.map((preset) => {
               const isActive = activePresetName === preset.name;
               return (
-                <button key={preset.name} type="button" onClick={() => onApplyPreset(preset.adjustments)}
+                <button key={preset.name} type="button" onClick={() => { onApplyPreset(preset.adjustments); setActivePresetName(preset.name); }}
                   disabled={!photo || isProcessing} title={preset.description}
                   className={`relative min-w-0 text-center rounded border px-1 py-1.5 transition-colors disabled:opacity-40 ${isActive ? 'border-emerald-400 bg-emerald-500/15 ring-1 ring-emerald-400/40' : 'border-[#493943] bg-[#302630] hover:bg-[#493441]'}`}>
                   <span className="block truncate text-[9px] font-medium text-[#f4e5ec]">{preset.name}</span>
@@ -340,7 +334,7 @@ export function InspectorPanel({
                 const isActive = activePresetName === preset.name;
                 return (
                   <div key={index} className={`flex items-center gap-1 rounded px-1 ${isActive ? 'bg-emerald-500/10' : ''}`}>
-                    <button type="button" onClick={() => onApplyPreset(preset.adjustments)} disabled={!photo || isProcessing}
+                    <button type="button" onClick={() => { onApplyPreset(preset.adjustments); setActivePresetName(preset.name); }} disabled={!photo || isProcessing}
                       className="flex-1 min-w-0 text-left text-[9px] text-[#f4e5ec] hover:text-white truncate">{preset.name}</button>
                     {isActive && <Check className="w-3 h-3 text-emerald-300 shrink-0" />}
                     <button type="button" onClick={() => {
