@@ -14,7 +14,7 @@ async function getSegmenter(): Promise<Segmenter> {
     segmenterPromise = pipeline(
       'image-segmentation',
       'Xenova/segformer-b0-finetuned-ade-512-512',
-    ) as Promise<Segmenter>;
+    ) as unknown as Promise<Segmenter>;
   }
   return segmenterPromise;
 }
@@ -68,7 +68,7 @@ export async function createSelectionMask(
   for (let i = 0; i < first.width * first.height; i++) {
     const alpha = combined[i * 4 + 3];
     combined[i * 4] = combined[i * 4 + 1] = combined[i * 4 + 2] = 255;
-    combined[i * 4 + 3] = mode === 'background' ? 255 - alpha : alpha;
+    combined[i * 4 + 3] = alpha;
   }
   ctx.putImageData(new ImageData(combined, first.width, first.height), 0, 0);
 
