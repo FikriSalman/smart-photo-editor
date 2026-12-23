@@ -1,6 +1,7 @@
 import {
   Download,
   Images,
+  History,
   Layers,
   Sliders,
   Sparkles,
@@ -35,6 +36,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'editor', label: 'Editing Tools', icon: Sliders, subtitle: 'Kanvas & slider' },
   { id: 'export', label: 'Export', icon: Download, subtitle: 'Single & ZIP' },
   { id: 'upscale', label: 'AI Upscale', icon: Sparkles, subtitle: 'Perbesar resolusi foto' },
+  { id: 'history', label: 'Project History', icon: History, subtitle: 'Riwayat & pemulihan edit' },
 ];
 
 export function Sidebar({

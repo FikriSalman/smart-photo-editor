@@ -35,6 +35,11 @@ export function applyAdjustmentsToPixels(
     vibrance,
     clarity,
     noiseReduction,
+    hue = 0,
+    tint = 0,
+    shadowTint = 0,
+    midtoneTint = 0,
+    highlightTint = 0,
   } = adjustments;
 
   const hasExposure = exposure !== 0;
@@ -48,6 +53,9 @@ export function applyAdjustmentsToPixels(
   const hasSharpness = sharpness > 0;
   const hasClarity = clarity > 0;
   const hasNoiseReduction = noiseReduction > 0;
+  const hasHue = hue !== 0;
+  const hasTint = tint !== 0;
+  const hasColorGrading = shadowTint !== 0 || midtoneTint !== 0 || highlightTint !== 0;
 
   if (
     !hasExposure &&
@@ -60,7 +68,8 @@ export function applyAdjustmentsToPixels(
     !hasVib &&
     !hasSharpness &&
     !hasClarity &&
-    !hasNoiseReduction
+    !hasNoiseReduction &&
+    !hasHue && !hasTint && !hasColorGrading
   ) {
     out.set(src);
     return out;
@@ -86,6 +95,8 @@ export function applyAdjustmentsToPixels(
   const tempR = tempNorm * 0.14;
   const tempG = tempNorm * 0.015;
   const tempB = -tempNorm * 0.15;
+  const hueShift = hue / 360;
+  const tintShift = tint / 100 * 0.10;
 
   const satFactor = 1 + saturation / 100;
   const vibNorm = vibrance / 100;
@@ -166,7 +177,45 @@ export function applyAdjustmentsToPixels(
       b = clamp01(b + tempB * midWeight);
     }
 
-    // 6. Selective Vibrance (boosts muted colors more than already-saturated or skin-like hues)
+    // 6. Advanced color grading: luminance-weighted cool/warm color wheels.
+    if (hasColorGrading) {
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const shadowWeight = Math.pow(1 - lum, 2.0);
+      const highlightWeight = Math.pow(lum, 2.0);
+      const midWeight = Math.max(0, 1 - Math.abs(lum - 0.5) * 2);
+      const warm = (shadowTint * shadowWeight + midtoneTint * midWeight + highlightTint * highlightWeight) / 100 * 0.12;
+      r = clamp01(r + warm);
+      g = clamp01(g + warm * 0.08);
+      b = clamp01(b - warm);
+    }
+
+    // Green-magenta tint control.
+    if (hasTint) {
+      r = clamp01(r + tintShift * 0.45);
+      g = clamp01(g - tintShift);
+      b = clamp01(b + tintShift * 0.45);
+    }
+
+    // Hue rotation in RGB space using an HSL conversion.
+    if (hasHue) {
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), delta = max - min;
+      const light = (max + min) / 2;
+      if (delta > 0.00001) {
+        const sat = delta / (1 - Math.abs(2 * light - 1));
+        let h = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+        h = ((h / 6 + hueShift) % 1 + 1) % 1;
+        const chroma = (1 - Math.abs(2 * light - 1)) * sat;
+        const section = h * 6, x = chroma * (1 - Math.abs(section % 2 - 1));
+        let rr = 0, gg = 0, bb = 0;
+        if (section < 1) { rr = chroma; gg = x; } else if (section < 2) { rr = x; gg = chroma; }
+        else if (section < 3) { gg = chroma; bb = x; } else if (section < 4) { gg = x; bb = chroma; }
+        else if (section < 5) { rr = x; bb = chroma; } else { rr = chroma; bb = x; }
+        const m = light - chroma / 2;
+        r = clamp01(rr + m); g = clamp01(gg + m); b = clamp01(bb + m);
+      }
+    }
+
+    // 7. Selective Vibrance (boosts muted colors more than already-saturated or skin-like hues)
     if (hasVib) {
       const maxC = Math.max(r, g, b);
       const minC = Math.min(r, g, b);

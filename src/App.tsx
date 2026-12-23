@@ -32,6 +32,8 @@ import { AutoBrightnessView } from './components/AutoBrightnessView';
 import { PhotosGridView } from './components/PhotosGridView';
 import { ExportView } from './components/ExportView';
 import { UpscaleView } from './components/UpscaleView';
+import { ProjectHistoryView } from './components/ProjectHistoryView';
+import { loadLocalProject, saveLocalProject, clearLocalProject } from './services/projectStorage';
 
 interface Toast {
   id: string;
@@ -71,6 +73,8 @@ function deriveStatus(
 
 export function App() {
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [projectReady, setProjectReady] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<NavSection>('editor');
 
@@ -101,6 +105,7 @@ export function App() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const thumbTimerRef = useRef<number | null>(null);
   const photosRef = useRef<PhotoItem[]>([]);
+  const saveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     photosRef.current = photos;
@@ -123,6 +128,40 @@ export function App() {
     },
     [],
   );
+
+  // Restore the most recent local project once when the app starts.
+  useEffect(() => {
+    let cancelled = false;
+    void loadLocalProject().then((project) => {
+      if (cancelled) return;
+      if (project) {
+        setPhotos(project.photos);
+        setActivePhotoId(project.activePhotoId ?? project.photos[0]?.id ?? null);
+        showToast('Proyek terakhir berhasil dipulihkan, termasuk riwayat Undo/Redo.', 'success');
+      }
+    }).catch((error) => {
+      if (!cancelled) showToast(error instanceof Error ? error.message : 'Gagal memulihkan proyek lokal.', 'warning');
+    }).finally(() => {
+      if (!cancelled) setProjectReady(true);
+    });
+    return () => { cancelled = true; };
+  }, [showToast]);
+
+  // Debounced IndexedDB autosave. Original files and edit histories stay on this device.
+  useEffect(() => {
+    if (!projectReady) return;
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    setSaveStatus('saving');
+    saveTimerRef.current = window.setTimeout(() => {
+      const persist = photos.length === 0
+        ? clearLocalProject()
+        : saveLocalProject(photos, activePhotoId);
+      void persist.then(() => setSaveStatus('saved')).catch(() => setSaveStatus('error'));
+    }, 1100);
+    return () => {
+      if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [photos, activePhotoId, projectReady]);
 
   const activePhotoIndex = useMemo(
     () => photos.findIndex((p) => p.id === activePhotoId),
@@ -622,6 +661,18 @@ export function App() {
     await refreshPhotoThumbnailNow(activePhoto, nextAdj);
   }, [activePhoto, refreshPhotoThumbnailNow]);
 
+  const handleRestoreHistoryStep = useCallback((index: number) => {
+    if (!activePhoto) return;
+    const target = photosRef.current.find((photo) => photo.id === activePhoto.id);
+    if (!target || !target.history[index]) return;
+    const nextAdj = cloneAdjustments(target.history[index]);
+    setPhotos((prev) => prev.map((photo) => photo.id === target.id
+      ? { ...photo, adjustments: nextAdj, historyIndex: index, status: deriveStatus(nextAdj, photo.autoAdjustments, photo.isAutoApplied) }
+      : photo));
+    void refreshPhotoThumbnailNow(target, nextAdj);
+    showToast(`Riwayat langkah ${index + 1} dipulihkan.`, 'success');
+  }, [activePhoto, refreshPhotoThumbnailNow, showToast]);
+
   // Apply active photo's manual settings to ALL other photos
   const handleApplyToAll = useCallback(async () => {
     if (!activePhoto || photos.length < 2) return;
@@ -985,6 +1036,12 @@ export function App() {
         }}
       />
 
+      {projectReady && (
+        <div className="fixed top-[58px] right-4 z-40 rounded-full border border-[#34343b] bg-[#202025]/95 px-2.5 py-1 text-[10px] text-[#a1a1aa] shadow-lg backdrop-blur">
+          {saveStatus === 'saving' ? 'Menyimpan proyek…' : saveStatus === 'saved' ? '✓ Tersimpan di perangkat' : saveStatus === 'error' ? 'Gagal menyimpan' : 'Auto Save aktif'}
+        </div>
+      )}
+
       {/* HEADER */}
       <Header
         photoCount={photos.length}
@@ -1097,6 +1154,13 @@ export function App() {
             photos={photos}
             activePhoto={activePhoto}
             onSelectPhoto={setActivePhotoId}
+          />
+        )}
+
+        {activeSection === 'history' && (
+          <ProjectHistoryView
+            photo={activePhoto}
+            onRestore={handleRestoreHistoryStep}
           />
         )}
 
