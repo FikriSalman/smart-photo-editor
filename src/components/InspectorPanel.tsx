@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  Check,
   Copy,
   Redo2,
   RotateCcw,
@@ -236,9 +237,17 @@ export function InspectorPanel({
   const lightSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'light');
   const colorSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'color');
   const detailSliders = SLIDER_DEFINITIONS.filter((s) => s.group === 'detail');
+  const activePresetName = photo
+    ? [...weddingPresets, ...savedPresets].find((preset) =>
+        (Object.keys(preset.adjustments) as (keyof Adjustments)[]).every(
+          (key) => photo.adjustments[key] === preset.adjustments[key],
+        ),
+      )?.name ?? null
+    : null;
+
 
   const panelBody = (
-    <aside className="flex flex-col h-full bg-[#1c1c1f] border-l border-[#2e2e34] w-[296px] shrink-0 no-select">
+    <aside className="flex flex-col h-full bg-[#1c1c1f] border-l border-[#2e2e34] w-[260px] max-w-[82vw] shrink-0 no-select">
       {/* Header */}
       <div className="px-3.5 h-11 border-b border-[#2e2e34] flex items-center justify-between shrink-0">
         <span className="text-[12px] font-semibold uppercase tracking-wider text-[#d4d4dc]">
@@ -298,41 +307,50 @@ export function InspectorPanel({
           </button>
 
           {/* Wedding color presets */}
-        <section className="rounded-lg border border-[#3a3037] bg-[#251f25] p-2.5 space-y-2">
-          <div className="flex items-center justify-between">
-            <div>
+        <section className="rounded-lg border border-[#3a3037] bg-[#251f25] p-2 space-y-1.5">
+          <div className="flex items-center justify-between gap-1">
+            <div className="min-w-0">
               <div className="text-[11px] font-semibold text-[#f4dce7]">Wedding Presets</div>
-              <div className="text-[9px] text-[#a99aa2]">Terapkan lalu edit manual</div>
+              <div className="text-[9px] text-[#a99aa2] truncate">
+                {activePresetName ? `Aktif: ${activePresetName}` : 'Pilih tampilan, lalu edit manual'}
+              </div>
             </div>
             <button type="button" onClick={saveCurrentPreset} disabled={!photo || isProcessing}
-              className="text-[10px] px-2 py-1 rounded bg-[#44313c] hover:bg-[#59404d] text-[#ffe8f1] disabled:opacity-40">
-              + Simpan preset
+              className="shrink-0 text-[9px] px-1.5 py-1 rounded bg-[#44313c] hover:bg-[#59404d] text-[#ffe8f1] disabled:opacity-40">
+              + Simpan
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {weddingPresets.map((preset) => (
-              <button key={preset.name} type="button" onClick={() => onApplyPreset(preset.adjustments)}
-                disabled={!photo || isProcessing} title={preset.description}
-                className="text-left rounded-md border border-[#493943] bg-[#302630] hover:bg-[#493441] px-2 py-1.5 disabled:opacity-40">
-                <span className="block text-[10px] font-medium text-[#f4e5ec]">{preset.name}</span>
-                <span className="block text-[9px] text-[#b9a9b1]">{preset.description}</span>
-              </button>
-            ))}
+          <div className="grid grid-cols-3 gap-1">
+            {weddingPresets.map((preset) => {
+              const isActive = activePresetName === preset.name;
+              return (
+                <button key={preset.name} type="button" onClick={() => onApplyPreset(preset.adjustments)}
+                  disabled={!photo || isProcessing} title={preset.description}
+                  className={`relative min-w-0 text-center rounded border px-1 py-1.5 transition-colors disabled:opacity-40 ${isActive ? 'border-emerald-400 bg-emerald-500/15 ring-1 ring-emerald-400/40' : 'border-[#493943] bg-[#302630] hover:bg-[#493441]'}`}>
+                  <span className="block truncate text-[9px] font-medium text-[#f4e5ec]">{preset.name}</span>
+                  {isActive && <Check className="absolute top-0.5 right-0.5 w-3 h-3 text-emerald-300" />}
+                </button>
+              );
+            })}
           </div>
           {savedPresets.length > 0 && (
             <div className="pt-1 border-t border-[#493943] space-y-1">
               <div className="text-[9px] uppercase tracking-wide text-[#b9a9b1]">Preset tersimpan</div>
-              {savedPresets.map((preset, index) => (
-                <div key={index} className="flex items-center gap-1">
-                  <button type="button" onClick={() => onApplyPreset(preset.adjustments)} disabled={!photo || isProcessing}
-                    className="flex-1 text-left text-[10px] text-[#f4e5ec] hover:text-white truncate">{preset.name}</button>
-                  <button type="button" onClick={() => {
-                    const next = savedPresets.filter((_, i) => i !== index);
-                    setSavedPresets(next);
-                    localStorage.setItem('smart-photo-editor-wedding-presets', JSON.stringify(next));
-                  }} className="text-[10px] text-[#b9a9b1] hover:text-red-300 px-1" aria-label={`Hapus preset ${preset.name}`}>Hapus</button>
-                </div>
-              ))}
+              {savedPresets.map((preset, index) => {
+                const isActive = activePresetName === preset.name;
+                return (
+                  <div key={index} className={`flex items-center gap-1 rounded px-1 ${isActive ? 'bg-emerald-500/10' : ''}`}>
+                    <button type="button" onClick={() => onApplyPreset(preset.adjustments)} disabled={!photo || isProcessing}
+                      className="flex-1 min-w-0 text-left text-[9px] text-[#f4e5ec] hover:text-white truncate">{preset.name}</button>
+                    {isActive && <Check className="w-3 h-3 text-emerald-300 shrink-0" />}
+                    <button type="button" onClick={() => {
+                      const next = savedPresets.filter((_, i) => i !== index);
+                      setSavedPresets(next);
+                      localStorage.setItem('smart-photo-editor-wedding-presets', JSON.stringify(next));
+                    }} className="text-[9px] text-[#b9a9b1] hover:text-red-300 px-1" aria-label={`Hapus preset ${preset.name}`}>×</button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>
