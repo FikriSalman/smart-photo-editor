@@ -391,9 +391,11 @@ export function App() {
   }, [activePhoto, showToast]);
 
   const handleObjectRemovalProcessingChange = useCallback((processing: boolean, usedFallback = false) => {
-    setIsRemovingObject(processing);
-    if (usedFallback) showToast('Model AI tidak dapat dijalankan di browser ini. Hasil sementara dibuat dengan metode lokal dasar.', 'warning');
-    else if (!processing) showToast('AI Object Remover selesai. Periksa hasilnya dan gunakan Undo jika perlu.', 'success');
+    setIsRemovingObject((wasProcessing) => {
+      if (usedFallback) showToast('Model AI tidak dapat dijalankan di browser ini. Hasil sementara dibuat dengan metode lokal dasar.', 'warning');
+      else if (wasProcessing && !processing) showToast('AI Object Remover selesai. Periksa hasilnya dan gunakan Undo jika perlu.', 'success');
+      return processing;
+    });
   }, [showToast]);
 
   // Real-time manual slider change (updates ONLY active photo!)
