@@ -1,4 +1,4 @@
-import type { PhotoItem } from '../engine/types';
+import { DEFAULT_ADJUSTMENTS, type PhotoItem } from '../engine/types';
 
 const DB_NAME = 'smart-photo-editor-local';
 const STORE_NAME = 'projects';
@@ -62,10 +62,24 @@ export async function loadLocalProject(): Promise<{ photos: PhotoItem[]; activeP
       request.onerror = () => reject(request.error ?? new Error('Gagal membaca proyek tersimpan.'));
     });
     if (!project?.photos?.length) return null;
-    const photos = project.photos.map(({ photo, originalBlob }) => ({
-      ...photo,
-      originalUrl: URL.createObjectURL(originalBlob),
-    })) as PhotoItem[];
+    const photos = project.photos.map(({ photo, originalBlob }) => {
+      const adjustments = { ...DEFAULT_ADJUSTMENTS, ...photo.adjustments };
+      const history = (photo.history ?? [adjustments]).map((item) => ({ ...DEFAULT_ADJUSTMENTS, ...item }));
+      const autoAdjustments = photo.autoAdjustments
+        ? { ...DEFAULT_ADJUSTMENTS, ...photo.autoAdjustments }
+        : null;
+      const analysis = photo.analysis
+        ? { ...photo.analysis, suggestedAdjustments: { ...DEFAULT_ADJUSTMENTS, ...photo.analysis.suggestedAdjustments } }
+        : null;
+      return {
+        ...photo,
+        adjustments,
+        history,
+        autoAdjustments,
+        analysis,
+        originalUrl: URL.createObjectURL(originalBlob),
+      };
+    }) as PhotoItem[];
     return { photos, activePhotoId: project.activePhotoId, savedAt: project.savedAt };
   } finally {
     db.close();
