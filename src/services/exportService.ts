@@ -61,15 +61,38 @@ export async function renderThumbnailFromSource(
   adjustments: Adjustments,
   maxSize = 240,
   selectionMask?: Uint8Array | null,
+  maskWidth?: number,
+  maskHeight?: number,
 ): Promise<string> {
   const img = await loadImageElement(previewUrl);
   const imgData = extractImageDataFromImage(img, maxSize);
+  let scaledMask: Uint8Array | null = null;
+  if (selectionMask && maskWidth && maskHeight && selectionMask.length === maskWidth * maskHeight) {
+    const sourceMask = document.createElement('canvas');
+    sourceMask.width = maskWidth;
+    sourceMask.height = maskHeight;
+    const sourceCtx = sourceMask.getContext('2d');
+    if (sourceCtx) {
+      const rgba = new Uint8ClampedArray(selectionMask.length * 4);
+      for (let i = 0; i < selectionMask.length; i++) {
+        rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = 255;
+        rgba[i * 4 + 3] = selectionMask[i];
+      }
+      sourceCtx.putImageData(new ImageData(rgba, maskWidth, maskHeight), 0, 0);
+      const scaled = document.createElement('canvas');
+      scaled.width = imgData.width;
+      scaled.height = imgData.height;
+      const scaledCtx = scaled.getContext('2d', { willReadFrequently: true });
+      if (scaledCtx) {
+        scaledCtx.drawImage(sourceMask, 0, 0, imgData.width, imgData.height);
+        const alpha = scaledCtx.getImageData(0, 0, imgData.width, imgData.height).data;
+        scaledMask = new Uint8Array(imgData.width * imgData.height);
+        for (let i = 0; i < scaledMask.length; i++) scaledMask[i] = alpha[i * 4 + 3];
+      }
+    }
+  }
   const processed = applyAdjustmentsToPixels(
-    imgData.data,
-    imgData.width,
-    imgData.height,
-    adjustments,
-    selectionMask && selectionMask.length === imgData.width * imgData.height ? selectionMask : null,
+    imgData.data, imgData.width, imgData.height, adjustments, scaledMask,
   );
   const canvas = document.createElement('canvas');
   canvas.width = imgData.width;
