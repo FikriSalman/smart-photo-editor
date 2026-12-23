@@ -284,6 +284,14 @@ export function App() {
     [activePhotoId, showToast],
   );
 
+  const handleSelectionMaskChange = useCallback((mask: Uint8Array | null, mode: 'object' | 'background' | null) => {
+    if (!activePhotoId) return;
+    setPhotos((prev) => prev.map((photo) => photo.id === activePhotoId
+      ? { ...photo, selectionMask: mask, selectionMode: mode }
+      : photo));
+    showToast(mask ? `Seleksi AI ${mode === 'object' ? 'objek' : 'background'} diterapkan. Adjustment berikutnya hanya memengaruhi area terpilih.` : 'Seleksi AI dihapus.', 'success');
+  }, [activePhotoId, showToast]);
+
   // Real-time manual slider change (updates ONLY active photo!)
   const handleChangeAdjustment = useCallback(
     (key: AdjustmentKey, value: number) => {
@@ -955,6 +963,7 @@ export function App() {
           onResetSingleSlider={handleResetSingleSlider}
           onAutoBrightness={() => void handleAutoBrightnessSingle()}
           onApplyPreset={handleApplyPreset}
+          onSelectionMaskChange={handleSelectionMaskChange}
           onRevertToAuto={() => void handleRevertToAuto()}
           onApplyToAll={() => void handleApplyToAll()}
           onReset={() => void handleResetActivePhoto()}
