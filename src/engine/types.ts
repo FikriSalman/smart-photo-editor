@@ -21,6 +21,11 @@ export interface Adjustments {
   vibrance: number; // -100 to +100
   clarity: number; // 0 to +100
   noiseReduction: number; // 0 to +100
+  hue: number; // -180 to +180 degrees
+  tint: number; // -100 to +100 green-magenta
+  shadowTint: number; // -100 to +100 cool-warm
+  midtoneTint: number; // -100 to +100 cool-warm
+  highlightTint: number; // -100 to +100 cool-warm
 }
 
 export const DEFAULT_ADJUSTMENTS: Adjustments = {
@@ -35,6 +40,11 @@ export const DEFAULT_ADJUSTMENTS: Adjustments = {
   vibrance: 0,
   clarity: 0,
   noiseReduction: 0,
+  hue: 0,
+  tint: 0,
+  shadowTint: 0,
+  midtoneTint: 0,
+  highlightTint: 0,
 };
 
 export type AdjustmentKey = keyof Adjustments;
@@ -251,6 +261,11 @@ export const SLIDER_DEFINITIONS: SliderMeta[] = [
     description: 'Menajamkan detail tepi dan tekstur gambar.',
     trackType: 'neutral',
   },
+  { key: 'hue', label: 'Hue', min: -180, max: 180, step: 1, group: 'color', description: 'Memutar rona warna seluruh foto.', trackType: 'neutral' },
+  { key: 'tint', label: 'Tint', min: -100, max: 100, step: 1, group: 'color', description: 'Menggeser keseimbangan warna hijau ke magenta.', trackType: 'neutral' },
+  { key: 'shadowTint', label: 'Shadows Color', min: -100, max: 100, step: 1, group: 'color', description: 'Memberi nuansa dingin atau hangat pada area gelap.', trackType: 'temperature' },
+  { key: 'midtoneTint', label: 'Midtones Color', min: -100, max: 100, step: 1, group: 'color', description: 'Mengatur nuansa warna pada area midtone.', trackType: 'temperature' },
+  { key: 'highlightTint', label: 'Highlights Color', min: -100, max: 100, step: 1, group: 'color', description: 'Memberi nuansa dingin atau hangat pada area terang.', trackType: 'temperature' },
 ];
 
 export function areAdjustmentsEqual(a: Adjustments, b: Adjustments): boolean {
@@ -265,7 +280,12 @@ export function areAdjustmentsEqual(a: Adjustments, b: Adjustments): boolean {
     a.sharpness === b.sharpness &&
     a.vibrance === b.vibrance &&
     a.clarity === b.clarity &&
-    a.noiseReduction === b.noiseReduction
+    a.noiseReduction === b.noiseReduction &&
+    a.hue === b.hue &&
+    a.tint === b.tint &&
+    a.shadowTint === b.shadowTint &&
+    a.midtoneTint === b.midtoneTint &&
+    a.highlightTint === b.highlightTint
   );
 }
 
