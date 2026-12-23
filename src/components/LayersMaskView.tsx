@@ -115,7 +115,7 @@ export function LayersMaskView() {
         <div className="flex items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold text-white">Layers &amp; Mask</h2><p className="text-xs text-[#888891]">Susun gambar, atur blending, dan edit mask secara non-destruktif.</p></div>
           <div className="flex gap-2">
-            <label className="inline-flex items-center gap-2 rounded-lg bg-[#2f80ed] hover:bg-[#2471d7] px-3 py-2 text-xs font-semibold text-white cursor-pointer"><ImagePlus size={15}/> Tambah Layer<input type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.currentTarget.value = ''; }}/></label>
+            <label className="inline-flex items-center gap-2 rounded-lg bg-[#2f80ed] hover:bg-[#2471d7] px-3 py-2 text-xs font-semibold text-white cursor-pointer"><ImagePlus size={15}/> Tambah Layer<input id="layer-add-input" type="file" accept="image/*" multiple className="hidden" onChange={(e) => { if (e.target.files) void addFiles(e.target.files); e.currentTarget.value = ''; }}/></label>
             <button onClick={exportMerged} disabled={!layers.length} className="inline-flex items-center gap-2 rounded-lg bg-[#292930] hover:bg-[#363640] disabled:opacity-40 px-3 py-2 text-xs text-white"><Download size={15}/> Gabungkan &amp; Export</button>
           </div>
         </div>
