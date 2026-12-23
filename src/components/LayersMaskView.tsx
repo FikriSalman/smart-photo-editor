@@ -20,6 +20,7 @@ export function LayersMaskView() {
   const [brushSize, setBrushSize] = useState(48);
   const [maskEnabled, setMaskEnabled] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const layersRef = useRef<LayerItem[]>([]);
   const stageRef = useRef<HTMLDivElement>(null);
   const drawingRef = useRef(false);
   const active = layers.find((layer) => layer.id === selected) ?? null;
@@ -36,19 +37,24 @@ export function LayersMaskView() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     [...layers].reverse().forEach((layer) => {
       if (!layer.visible) return;
-      ctx.save(); ctx.globalAlpha = layer.opacity / 100; ctx.globalCompositeOperation = layer.blend;
-      ctx.drawImage(layer.image, 0, 0, canvas.width, canvas.height);
+      const layerCanvas = document.createElement('canvas');
+      layerCanvas.width = canvas.width; layerCanvas.height = canvas.height;
+      const layerCtx = layerCanvas.getContext('2d');
+      if (!layerCtx) return;
+      layerCtx.drawImage(layer.image, 0, 0, canvas.width, canvas.height);
       if (maskEnabled) {
-        ctx.globalCompositeOperation = 'destination-in';
-        ctx.drawImage(layer.mask, 0, 0, canvas.width, canvas.height);
+        layerCtx.globalCompositeOperation = 'destination-in';
+        layerCtx.drawImage(layer.mask, 0, 0, canvas.width, canvas.height);
       }
-      ctx.restore();
+      ctx.save(); ctx.globalAlpha = layer.opacity / 100; ctx.globalCompositeOperation = layer.blend;
+      ctx.drawImage(layerCanvas, 0, 0); ctx.restore();
     });
   }, [layers, maskEnabled]);
 
   useEffect(() => { renderComposite(); }, [renderComposite]);
 
-  useEffect(() => () => { layers.forEach((layer) => URL.revokeObjectURL(layer.url)); }, [layers]);
+  useEffect(() => { layersRef.current = layers; }, [layers]);
+  useEffect(() => () => { layersRef.current.forEach((layer) => URL.revokeObjectURL(layer.url)); }, []);
 
   const addFiles = async (files: FileList | File[]) => {
     const accepted = Array.from(files).filter((file) => file.type.startsWith('image/'));
@@ -85,12 +91,12 @@ export function LayersMaskView() {
     if (!active || !drawingRef.current) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const canvas = event.currentTarget;
-    const x = (event.clientX - rect.left) / rect.width * canvas.width;
-    const y = (event.clientY - rect.top) / rect.height * canvas.height;
+    const x = (event.clientX - rect.left) / rect.width * active.mask.width;
+    const y = (event.clientY - rect.top) / rect.height * active.mask.height;
     const ctx = active.mask.getContext('2d');
     if (!ctx) return;
     ctx.save(); ctx.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over';
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, brushSize / 2 * (canvas.width / rect.width), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, brushSize / 2 * (active.mask.width / rect.width), 0, Math.PI * 2); ctx.fill(); ctx.restore();
     setLayers((prev) => [...prev]);
   };
 
@@ -119,7 +125,7 @@ export function LayersMaskView() {
             {active && <canvas
               width={canvasRef.current?.width || active.image.naturalWidth} height={canvasRef.current?.height || active.image.naturalHeight}
               className="absolute max-w-full max-h-full object-contain opacity-0 touch-none cursor-crosshair"
-              style={{ width: canvasRef.current?.clientWidth, height: canvasRef.current?.clientHeight }}
+              style={{ width: canvasRef.current?.clientWidth, height: canvasRef.current?.clientHeight, top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }}
               onPointerDown={(e) => { drawingRef.current = true; e.currentTarget.setPointerCapture(e.pointerId); paintMask(e); }}
               onPointerMove={paintMask} onPointerUp={() => { drawingRef.current = false; }} onPointerCancel={() => { drawingRef.current = false; }}
             />}
