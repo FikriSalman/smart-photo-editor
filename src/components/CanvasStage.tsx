@@ -46,6 +46,7 @@ interface CanvasStageProps {
   selectionBrushMode: 'add' | 'erase' | 'off';
   selectionBrushSize: number;
   onSelectionMaskEdit: (mask: Uint8Array) => void;
+  onObjectRemovalProcessingChange: (processing: boolean, usedFallback?: boolean) => void;
 }
 
 export function CanvasStage({
@@ -64,6 +65,7 @@ export function CanvasStage({
   selectionBrushMode,
   selectionBrushSize,
   onSelectionMaskEdit,
+  onObjectRemovalProcessingChange,
 }: CanvasStageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editedCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -98,17 +100,20 @@ export function CanvasStage({
       return;
     }
     setInpaintedPreviewPixels(null);
+    onObjectRemovalProcessingChange(true);
     void import('../services/lamaInpaintingService').then(({ lamaInpaintImageData }) =>
       lamaInpaintImageData(cached.imageData, photo.objectRemovalMask!)
     ).then((pixels) => {
       if (!cancelled) setInpaintedPreviewPixels(pixels);
+      if (!cancelled) onObjectRemovalProcessingChange(false);
     }).catch(() => {
       if (!cancelled) setInpaintedPreviewPixels(
         inpaintPixels(cached.imageData.data, cached.imageData.width, cached.imageData.height, photo.objectRemovalMask!)
       );
+      if (!cancelled) onObjectRemovalProcessingChange(false, true);
     });
     return () => { cancelled = true; };
-  }, [photo?.id, photo?.objectRemovalMask, canvasReadyId]);
+  }, [photo?.id, photo?.objectRemovalMask, canvasReadyId, onObjectRemovalProcessingChange]);
 
   // Track container dimensions for Fit-to-Screen math
   useLayoutEffect(() => {
