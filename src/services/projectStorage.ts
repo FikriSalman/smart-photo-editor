@@ -37,8 +37,9 @@ export async function saveLocalProject(photos: PhotoItem[], activePhotoId: strin
       const response = await fetch(photo.originalUrl);
       if (!response.ok) throw new Error(`Tidak dapat menyimpan file asli ${photo.name}.`);
       const originalBlob = await response.blob();
-      const safePhoto = { ...photo };
-      delete safePhoto.originalUrl;
+      const safePhoto = Object.fromEntries(
+        Object.entries(photo).filter(([key]) => key !== 'originalUrl'),
+      ) as Omit<PhotoItem, 'originalUrl'>;
       return { photo: safePhoto, originalBlob };
     }));
     const project: StoredProject = { photos: storedPhotos, activePhotoId, savedAt: Date.now() };
