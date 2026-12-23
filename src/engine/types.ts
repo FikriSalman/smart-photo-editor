@@ -104,6 +104,8 @@ export interface PhotoItem {
   selectionMode?: 'object' | 'background' | null;
   /** Mask of pixels to remove and locally inpaint (0 = keep, 255 = remove). */
   objectRemovalMask?: Uint8Array | null;
+  objectRemovalHistory?: (Uint8Array | null)[];
+  objectRemovalHistoryIndex?: number;
   /** Per-photo undo/redo snapshots for AI selection and brush edits. */
   selectionHistory?: (Uint8Array | null)[];
   selectionHistoryIndex?: number;
