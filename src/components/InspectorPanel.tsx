@@ -33,6 +33,10 @@ interface InspectorPanelProps {
   onAutoBrightness: () => void;
   onApplyPreset: (preset: Adjustments) => void;
   onSelectionMaskChange: (mask: Uint8Array | null, mode: 'object' | 'background' | null) => void;
+  selectionBrushMode: 'add' | 'erase' | 'off';
+  selectionBrushSize: number;
+  onSelectionBrushModeChange: (mode: 'add' | 'erase' | 'off') => void;
+  onSelectionBrushSizeChange: (size: number) => void;
   onRevertToAuto: () => void;
   onApplyToAll: () => void;
   onReset: () => void;
@@ -183,6 +187,10 @@ export function InspectorPanel({
   onAutoBrightness,
   onApplyPreset,
   onSelectionMaskChange,
+  selectionBrushMode,
+  selectionBrushSize,
+  onSelectionBrushModeChange,
+  onSelectionBrushSizeChange,
   onRevertToAuto,
   onApplyToAll,
   onReset,
@@ -336,10 +344,31 @@ export function InspectorPanel({
               </button>
             </div>
             {photo?.selectionMask && (
-              <div className="flex items-center justify-between gap-2 text-[9px] text-emerald-300">
-                <span>Seleksi {photo.selectionMode === 'object' ? 'objek' : 'background'} aktif — adjustment dibatasi ke area ini</span>
-                <button type="button" onClick={() => onSelectionMaskChange(null, null)} className="text-[#b9c8d8] hover:text-white underline">Hapus</button>
-              </div>
+              <>
+                <div className="flex items-center justify-between gap-2 text-[9px] text-emerald-300">
+                  <span>Seleksi {photo.selectionMode === 'object' ? 'objek' : 'background'} aktif</span>
+                  <button type="button" onClick={() => { onSelectionMaskChange(null, null); onSelectionBrushModeChange('off'); }} className="text-[#b9c8d8] hover:text-white underline">Hapus seleksi</button>
+                </div>
+                <div className="border-t border-[#394455] pt-2 space-y-2">
+                  <div className="text-[10px] font-semibold text-[#dceaff]">Rapikan Seleksi dengan Brush</div>
+                  <div className="grid grid-cols-3 gap-1">
+                    <button type="button" onClick={() => onSelectionBrushModeChange('add')}
+                      className={`rounded px-1.5 py-1.5 text-[9px] border ${selectionBrushMode === 'add' ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200' : 'bg-[#29313d] border-[#465264] text-[#cbd5e1]'}`}>+ Tambah</button>
+                    <button type="button" onClick={() => onSelectionBrushModeChange('erase')}
+                      className={`rounded px-1.5 py-1.5 text-[9px] border ${selectionBrushMode === 'erase' ? 'bg-rose-500/25 border-rose-400 text-rose-200' : 'bg-[#29313d] border-[#465264] text-[#cbd5e1]'}`}>− Hapus</button>
+                    <button type="button" onClick={() => onSelectionBrushModeChange('off')}
+                      className={`rounded px-1.5 py-1.5 text-[9px] border ${selectionBrushMode === 'off' ? 'bg-[#475569] border-[#64748b] text-white' : 'bg-[#29313d] border-[#465264] text-[#cbd5e1]'}`}>Selesai</button>
+                  </div>
+                  <div className="flex items-center justify-between text-[9px] text-[#b8c4d4]">
+                    <label htmlFor="selection-brush-size">Ukuran brush</label><span>{selectionBrushSize}px</span>
+                  </div>
+                  <input id="selection-brush-size" type="range" min="8" max="120" step="2" value={selectionBrushSize}
+                    onChange={(e) => onSelectionBrushSizeChange(Number(e.target.value))} className="w-full accent-[#2f80ed]" />
+                  <p className="text-[9px] leading-relaxed text-[#9ba9bb]">
+                    {selectionBrushMode === 'off' ? 'Pilih Tambah atau Hapus, lalu sapukan kuas pada foto.' : selectionBrushMode === 'add' ? 'Sapukan pada area yang ingin dimasukkan ke seleksi.' : 'Sapukan pada bagian yang tidak ingin ikut terseleksi.'}
+                  </p>
+                </div>
+              </>
             )}
             {selectionError && <p className="text-[9px] text-rose-300">{selectionError}</p>}
           </section>
