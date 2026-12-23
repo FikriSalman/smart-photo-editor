@@ -140,11 +140,11 @@ export function App() {
   );
 
   // Schedule debounced thumbnail re-render for active photo
-  const scheduleThumbnailSync = useCallback((photoId: string, previewUrl: string, adj: Adjustments) => {
+  const scheduleThumbnailSync = useCallback((photoId: string, previewUrl: string, adj: Adjustments, selectionMask?: Uint8Array | null, maskWidth?: number, maskHeight?: number) => {
     if (thumbTimerRef.current) window.clearTimeout(thumbTimerRef.current);
     thumbTimerRef.current = window.setTimeout(async () => {
       try {
-        const thumb = await renderThumbnailFromSource(previewUrl, adj);
+        const thumb = await renderThumbnailFromSource(previewUrl, adj, 240, selectionMask, maskWidth, maskHeight);
         setPhotos((prev) =>
           prev.map((p) => (p.id === photoId ? { ...p, thumbnailUrl: thumb } : p)),
         );
@@ -156,7 +156,7 @@ export function App() {
 
   const refreshPhotoThumbnailNow = useCallback(async (photo: PhotoItem, adj: Adjustments) => {
     try {
-      const thumb = await renderThumbnailFromSource(photo.previewUrl, adj);
+      const thumb = await renderThumbnailFromSource(photo.previewUrl, adj, 240, photo.selectionMask, photo.previewWidth, photo.previewHeight);
       setPhotos((prev) =>
         prev.map((p) => (p.id === photo.id ? { ...p, thumbnailUrl: thumb } : p)),
       );
@@ -300,7 +300,7 @@ export function App() {
         prev.map((p) => {
           if (p.id !== activePhotoId) return p;
           const nextAdj = { ...p.adjustments, [key]: value };
-          scheduleThumbnailSync(p.id, p.previewUrl, nextAdj);
+          scheduleThumbnailSync(p.id, p.previewUrl, nextAdj, p.selectionMask, p.previewWidth, p.previewHeight);
           return {
             ...p,
             adjustments: nextAdj,
@@ -506,7 +506,7 @@ export function App() {
       if (p.id !== activePhoto.id) {
         const nextAdj = cloneAdjustments(sourceAdj);
         const { history, historyIndex } = pushHistory(p, nextAdj);
-        const thumb = await renderThumbnailFromSource(p.previewUrl, nextAdj);
+        const thumb = await renderThumbnailFromSource(p.previewUrl, nextAdj, 240, p.selectionMask, p.previewWidth, p.previewHeight);
         setPhotos((prev) =>
           prev.map((item) =>
             item.id === p.id
@@ -569,7 +569,7 @@ export function App() {
           p.analysis?.suggestedAdjustments ?? DEFAULT_ADJUSTMENTS,
         );
         const { history, historyIndex } = pushHistory(p, suggested);
-        const thumb = await renderThumbnailFromSource(p.previewUrl, suggested);
+        const thumb = await renderThumbnailFromSource(p.previewUrl, suggested, 240, p.selectionMask, p.previewWidth, p.previewHeight);
 
         setPhotos((prev) =>
           prev.map((item) =>
