@@ -18,6 +18,7 @@ export function applyAdjustmentsToPixels(
   width: number,
   height: number,
   adjustments: Adjustments,
+  selectionMask?: Uint8Array | null,
 ): Uint8ClampedArray {
   const len = src.length;
   const out = new Uint8ClampedArray(len);
@@ -248,6 +249,22 @@ export function applyAdjustmentsToPixels(
           out[idx + c] = clamp255(center + noiseGate * amount);
         }
         out[idx + 3] = working[idx + 3];
+      }
+    }
+  }
+
+  // Blend processed pixels only where the AI selection mask is opaque.
+  // Outside the selected area the original pixels remain unchanged.
+  if (selectionMask && selectionMask.length === width * height) {
+    for (let pixel = 0; pixel < selectionMask.length; pixel++) {
+      const alpha = selectionMask[pixel] / 255;
+      const i = pixel * 4;
+      if (alpha <= 0) {
+        out[i] = src[i]; out[i + 1] = src[i + 1]; out[i + 2] = src[i + 2]; out[i + 3] = src[i + 3];
+      } else if (alpha < 1) {
+        out[i] = clamp255(src[i] * (1 - alpha) + out[i] * alpha);
+        out[i + 1] = clamp255(src[i + 1] * (1 - alpha) + out[i + 1] * alpha);
+        out[i + 2] = clamp255(src[i + 2] * (1 - alpha) + out[i + 2] * alpha);
       }
     }
   }
