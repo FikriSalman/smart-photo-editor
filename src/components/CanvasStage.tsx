@@ -23,7 +23,7 @@ import {
   MAX_PHOTOS,
   type PhotoItem,
 } from '../engine/types';
-import { applyAdjustmentsToPixels, computeHistograms } from '../engine/imageProcessor';
+import { applyAdjustmentsToPixels, computeHistograms, inpaintPixels } from '../engine/imageProcessor';
 import { extractImageDataFromImage, loadImageElement } from '../services/exportService';
 
 interface CanvasStageProps {
@@ -206,8 +206,11 @@ export function CanvasStage({
       origCanvas.getContext('2d')?.putImageData(imageData, 0, 0);
     }
 
+    const basePixels = photo.objectRemovalMask
+      ? inpaintPixels(imageData.data, imageData.width, imageData.height, photo.objectRemovalMask)
+      : imageData.data;
     const outPixels = applyAdjustmentsToPixels(
-      imageData.data,
+      basePixels,
       imageData.width,
       imageData.height,
       photo.adjustments,
@@ -233,7 +236,7 @@ export function CanvasStage({
     return () => {
       if (histTimerRef.current) window.clearTimeout(histTimerRef.current);
     };
-  }, [photo?.id, photo?.adjustments, canvasReadyId, onLiveHistogram]);
+  }, [photo?.id, photo?.adjustments, photo?.objectRemovalMask, canvasReadyId, onLiveHistogram]);
 
   const handleZoomIn = () => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))));
   const handleZoomOut = () => {
