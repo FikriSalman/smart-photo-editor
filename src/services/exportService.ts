@@ -179,7 +179,7 @@ export async function renderFullResolutionBlob(
   const img = await loadImageElement(photo.originalUrl);
   const fullData = extractImageDataFromImage(img);
   let imageData: ImageData;
-  let basePixels = fullData.data;
+  let basePixels = new Uint8ClampedArray(fullData.data);
   if (photo.objectRemovalMask && photo.objectRemovalMask.length === photo.previewWidth * photo.previewHeight) {
     const maskCanvas = document.createElement('canvas');
     maskCanvas.width = photo.previewWidth; maskCanvas.height = photo.previewHeight;
@@ -196,7 +196,7 @@ export async function renderFullResolutionBlob(
     const alpha = fullMaskCtx.getImageData(0, 0, photo.width, photo.height).data;
     const fullMask = new Uint8Array(photo.width * photo.height);
     for (let i = 0; i < fullMask.length; i++) fullMask[i] = alpha[i * 4 + 3];
-    basePixels = inpaintPixels(fullData.data, photo.width, photo.height, fullMask, 48);
+    basePixels = new Uint8ClampedArray(inpaintPixels(fullData.data, photo.width, photo.height, fullMask, 48));
   }
   if (photo.selectionMask && photo.selectionMask.length === photo.previewWidth * photo.previewHeight) {
     // Resize the preview-resolution AI mask to the original export dimensions.
