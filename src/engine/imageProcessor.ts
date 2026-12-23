@@ -281,12 +281,18 @@ export function inpaintPixels(source: Uint8ClampedArray, width: number, height: 
   const output = new Uint8ClampedArray(source);
   const unknown = new Uint8Array(mask.length);
   for (let i = 0; i < mask.length; i++) unknown[i] = mask[i] >= 128 ? 1 : 0;
+  let minX = width, minY = height, maxX = -1, maxY = -1;
+  for (let p = 0; p < mask.length; p++) if (unknown[p]) {
+    const x = p % width, y = Math.floor(p / width);
+    minX = Math.min(minX, x); minY = Math.min(minY, y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, y);
+  }
+  if (maxX < 0) return output;
   const offsets = [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1];
   for (let pass = 0; pass < maxPasses; pass++) {
     const previous = new Uint8ClampedArray(output);
     const next = new Uint8Array(unknown);
     let filled = 0;
-    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+    for (let y = Math.max(1, minY - 1); y <= Math.min(height - 2, maxY + 1); y++) for (let x = Math.max(1, minX - 1); x <= Math.min(width - 2, maxX + 1); x++) {
       const p = y * width + x;
       if (!unknown[p]) continue;
       let r = 0, g = 0, b = 0, weights = 0;
