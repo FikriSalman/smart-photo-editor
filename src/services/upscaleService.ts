@@ -1,78 +1,86 @@
-import { RawImage, pipeline } from '@huggingface/transformers';
-
 type UpscaleScale = 2 | 4;
-type ImageToImagePipeline = (image: unknown) => Promise<unknown>;
 
-let modelPromise: Promise<ImageToImagePipeline> | null = null;
-
-async function getUpscaler(): Promise<ImageToImagePipeline> {
-  if (!modelPromise) {
-    modelPromise = (async () => {
-      const createPipeline = pipeline as unknown as (
-        task: string,
-        model: string,
-        options?: Record<string, unknown>,
-      ) => Promise<ImageToImagePipeline>;
-      return createPipeline('image-to-image', 'Xenova/swin2SR-classical-sr-x2-64', { dtype: 'fp32' });
-    })().catch((error) => {
-      modelPromise = null;
-      throw error;
-    });
-  }
-  return modelPromise;
+interface WorkerResponse {
+  id: number;
+  type: 'progress' | 'done' | 'error';
+  message?: string;
+  data?: ArrayBuffer;
+  width?: number;
+  height?: number;
+  channels?: number;
 }
 
-function outputToCanvas(output: unknown): HTMLCanvasElement {
-  const candidate = Array.isArray(output) ? output[0] : output;
-  const record = candidate as {
-    image?: unknown;
-    data?: ArrayLike<number>;
-    width?: number;
-    height?: number;
-    channels?: number;
-  };
-  const image = (record?.image ?? candidate) as {
-    data?: ArrayLike<number>;
-    width?: number;
-    height?: number;
-    channels?: number;
-  };
-  if (!image?.data || !image.width || !image.height) {
-    throw new Error('Model AI tidak mengembalikan gambar yang dapat dibaca.');
-  }
-  const channels = image.channels ?? 3;
-  const rgba = new Uint8ClampedArray(image.width * image.height * 4);
-  for (let i = 0; i < image.width * image.height; i++) {
-    rgba[i * 4] = Number(image.data[i * channels] ?? 0);
-    rgba[i * 4 + 1] = Number(image.data[i * channels + 1] ?? image.data[i * channels] ?? 0);
-    rgba[i * 4 + 2] = Number(image.data[i * channels + 2] ?? image.data[i * channels] ?? 0);
-    rgba[i * 4 + 3] = channels > 3 ? Number(image.data[i * channels + 3]) : 255;
-  }
+let requestId = 0;
+
+function makePng(data: Uint8Array, width: number, height: number, channels: number): Promise<Blob> {
   const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
+  canvas.width = width;
+  canvas.height = height;
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('Canvas tidak tersedia.');
-  context.putImageData(new ImageData(rgba, image.width, image.height), 0, 0);
-  return canvas;
+  if (!context) return Promise.reject(new Error('Canvas tidak tersedia di browser ini.'));
+
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    const offset = i * channels;
+    rgba[i * 4] = data[offset] ?? 0;
+    rgba[i * 4 + 1] = data[offset + 1] ?? data[offset] ?? 0;
+    rgba[i * 4 + 2] = data[offset + 2] ?? data[offset] ?? 0;
+    rgba[i * 4 + 3] = channels > 3 ? data[offset + 3] ?? 255 : 255;
+  }
+  context.putImageData(new ImageData(rgba, width, height), 0, 0);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Gagal menyiapkan hasil PNG.')), 'image/png');
+  });
 }
 
-export async function upscaleImage(sourceUrl: string, scale: UpscaleScale, onProgress?: (message: string) => void): Promise<Blob> {
-  onProgress?.('Memuat model AI lokal…');
-  const upscaler = await getUpscaler();
-  let image = await RawImage.fromURL(sourceUrl);
-  const passes = scale === 4 ? 2 : 1;
-  for (let pass = 0; pass < passes; pass++) {
-    onProgress?.(passes === 1 ? 'Meningkatkan resolusi 2×…' : `Proses AI tahap ${pass + 1} dari 2…`);
-    const result = await upscaler(image);
-    const canvas = outputToCanvas(result);
-    const intermediate = await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Gagal menyiapkan tahap upscale berikutnya.')), 'image/png'));
-    const intermediateUrl = URL.createObjectURL(intermediate);
-    try { image = await RawImage.fromURL(intermediateUrl); } finally { URL.revokeObjectURL(intermediateUrl); }
+export async function upscaleImage(
+  sourceUrl: string,
+  scale: UpscaleScale,
+  onProgress?: (message: string) => void,
+): Promise<Blob> {
+  if (typeof Worker === 'undefined') {
+    throw new Error('Browser ini belum mendukung Web Worker. Coba gunakan Chrome atau Edge versi terbaru.');
   }
-  const finalCanvas = outputToCanvas(image);
-  return new Promise((resolve, reject) => finalCanvas.toBlob((blob) => {
-    if (blob) resolve(blob);
-    else reject(new Error('Gagal menyiapkan hasil gambar.'));
-  }, 'image/png'));
+
+  onProgress?.('Menyiapkan pemrosesan AI di latar belakang…');
+  const response = await fetch(sourceUrl);
+  if (!response.ok) throw new Error('Foto sumber tidak dapat dibaca. Silakan unggah ulang foto.');
+  const blob = await response.blob();
+
+  return new Promise((resolve, reject) => {
+    const id = ++requestId;
+    const worker = new Worker(new URL('./upscale.worker.ts', import.meta.url), { type: 'module' });
+    let settled = false;
+
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      worker.terminate();
+      callback();
+    };
+
+    worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
+      const result = event.data;
+      if (result.id !== id) return;
+      if (result.type === 'progress') {
+        onProgress?.(result.message ?? 'AI sedang memproses foto…');
+      } else if (result.type === 'error') {
+        finish(() => reject(new Error(result.message ?? 'AI Upscale gagal. Coba foto dengan resolusi lebih kecil.')));
+      } else if (result.type === 'done' && result.data && result.width && result.height) {
+        onProgress?.('Menyusun hasil gambar…');
+        finish(() => {
+          makePng(new Uint8Array(result.data!), result.width!, result.height!, result.channels ?? 3)
+            .then(resolve)
+            .catch(reject);
+        });
+      }
+    };
+
+    worker.onerror = (event) => {
+      finish(() => reject(new Error(event.message || 'Worker AI mengalami kendala. Muat ulang halaman lalu coba lagi.')));
+    };
+
+    worker.postMessage({ id, blob, scale });
+    onProgress?.('Model AI dimuat di latar belakang. Proses pertama dapat memerlukan waktu untuk mengunduh model…');
+  });
 }
