@@ -348,10 +348,19 @@ export function App() {
   const handleSelectionBrushSizeChange = useCallback((size: number) => {
     setSelectionBrushSize(size);
   }, []);
+  const appendSelectionHistory = (photo: PhotoItem, nextMask: Uint8Array | null) => {
+    const existing = photo.selectionHistory ?? [photo.selectionMask ? new Uint8Array(photo.selectionMask) : null];
+    const index = photo.selectionHistoryIndex ?? (existing.length - 1);
+    const history = existing.slice(0, index + 1);
+    history.push(nextMask ? new Uint8Array(nextMask) : null);
+    if (history.length > 21) history.shift();
+    return { selectionHistory: history, selectionHistoryIndex: history.length - 1 };
+  };
+
   const handleSelectionMaskEdit = useCallback((mask: Uint8Array) => {
     if (!activePhotoId) return;
     setPhotos((prev) => prev.map((photo) => photo.id === activePhotoId
-      ? { ...photo, selectionMask: mask }
+      ? { ...photo, selectionMask: new Uint8Array(mask), ...appendSelectionHistory(photo, mask) }
       : photo));
   }, [activePhotoId]);
 
@@ -359,7 +368,7 @@ export function App() {
     setSelectionBrushMode('off');
     if (!activePhotoId) return;
     setPhotos((prev) => prev.map((photo) => photo.id === activePhotoId
-      ? { ...photo, selectionMask: mask, selectionMode: mode }
+      ? { ...photo, selectionMask: mask ? new Uint8Array(mask) : null, selectionMode: mode, ...appendSelectionHistory(photo, mask) }
       : photo));
     showToast(mask ? `Seleksi AI ${mode === 'object' ? 'objek' : 'background'} diterapkan. Adjustment berikutnya hanya memengaruhi area terpilih.` : 'Seleksi AI dihapus.', 'success');
   }, [activePhotoId, showToast]);
@@ -520,44 +529,50 @@ export function App() {
     showToast('Foto dikembalikan ke kondisi awal.', 'info');
   }, [activePhoto, showToast]);
 
-  // Undo / Redo (per active photo)
+  // Undo / Redo applies to the most recent selection edit first, then adjustments.
   const handleUndo = useCallback(async () => {
-    if (!activePhoto || activePhoto.historyIndex <= 0) return;
+    if (!activePhoto) return;
+    const selectionIndex = activePhoto.selectionHistoryIndex ?? 0;
+    const selectionHistory = activePhoto.selectionHistory;
+    if (selectionHistory && selectionIndex > 0) {
+      const nextIndex = selectionIndex - 1;
+      const nextMask = selectionHistory[nextIndex] ? new Uint8Array(selectionHistory[nextIndex]!) : null;
+      setPhotos((prev) => prev.map((p) => p.id === activePhoto.id
+        ? { ...p, selectionMask: nextMask, selectionHistoryIndex: nextIndex }
+        : p));
+      const thumb = await renderThumbnailFromSource(activePhoto.previewUrl, activePhoto.adjustments, 240, nextMask, activePhoto.previewWidth, activePhoto.previewHeight);
+      setPhotos((prev) => prev.map((p) => p.id === activePhoto.id ? { ...p, thumbnailUrl: thumb } : p));
+      return;
+    }
+    if (activePhoto.historyIndex <= 0) return;
     const nextIdx = activePhoto.historyIndex - 1;
     const nextAdj = cloneAdjustments(activePhoto.history[nextIdx]);
-
-    setPhotos((prev) =>
-      prev.map((p) =>
-        p.id === activePhoto.id
-          ? {
-              ...p,
-              adjustments: nextAdj,
-              historyIndex: nextIdx,
-              status: deriveStatus(nextAdj, p.autoAdjustments, p.isAutoApplied),
-            }
-          : p,
-      ),
-    );
+    setPhotos((prev) => prev.map((p) => p.id === activePhoto.id
+      ? { ...p, adjustments: nextAdj, historyIndex: nextIdx, status: deriveStatus(nextAdj, p.autoAdjustments, p.isAutoApplied) }
+      : p));
     await refreshPhotoThumbnailNow(activePhoto, nextAdj);
   }, [activePhoto, refreshPhotoThumbnailNow]);
 
   const handleRedo = useCallback(async () => {
-    if (!activePhoto || activePhoto.historyIndex >= activePhoto.history.length - 1) return;
+    if (!activePhoto) return;
+    const selectionIndex = activePhoto.selectionHistoryIndex ?? 0;
+    const selectionHistory = activePhoto.selectionHistory;
+    if (selectionHistory && selectionIndex < selectionHistory.length - 1) {
+      const nextIndex = selectionIndex + 1;
+      const nextMask = selectionHistory[nextIndex] ? new Uint8Array(selectionHistory[nextIndex]!) : null;
+      setPhotos((prev) => prev.map((p) => p.id === activePhoto.id
+        ? { ...p, selectionMask: nextMask, selectionHistoryIndex: nextIndex }
+        : p));
+      const thumb = await renderThumbnailFromSource(activePhoto.previewUrl, activePhoto.adjustments, 240, nextMask, activePhoto.previewWidth, activePhoto.previewHeight);
+      setPhotos((prev) => prev.map((p) => p.id === activePhoto.id ? { ...p, thumbnailUrl: thumb } : p));
+      return;
+    }
+    if (activePhoto.historyIndex >= activePhoto.history.length - 1) return;
     const nextIdx = activePhoto.historyIndex + 1;
     const nextAdj = cloneAdjustments(activePhoto.history[nextIdx]);
-
-    setPhotos((prev) =>
-      prev.map((p) =>
-        p.id === activePhoto.id
-          ? {
-              ...p,
-              adjustments: nextAdj,
-              historyIndex: nextIdx,
-              status: deriveStatus(nextAdj, p.autoAdjustments, p.isAutoApplied),
-            }
-          : p,
-      ),
-    );
+    setPhotos((prev) => prev.map((p) => p.id === activePhoto.id
+      ? { ...p, adjustments: nextAdj, historyIndex: nextIdx, status: deriveStatus(nextAdj, p.autoAdjustments, p.isAutoApplied) }
+      : p));
     await refreshPhotoThumbnailNow(activePhoto, nextAdj);
   }, [activePhoto, refreshPhotoThumbnailNow]);
 
@@ -884,9 +899,13 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activePhotoIndex, activeSection, handleRedo, handleUndo, photos]);
 
-  const canUndo = activePhoto ? activePhoto.historyIndex > 0 : false;
+  const selectionHistoryIndex = activePhoto?.selectionHistoryIndex ?? 0;
+  const selectionHistoryLength = activePhoto?.selectionHistory?.length ?? 0;
+  const canUndo = activePhoto
+    ? selectionHistoryIndex > 0 || activePhoto.historyIndex > 0
+    : false;
   const canRedo = activePhoto
-    ? activePhoto.historyIndex < activePhoto.history.length - 1
+    ? selectionHistoryIndex < selectionHistoryLength - 1 || activePhoto.historyIndex < activePhoto.history.length - 1
     : false;
   const selectedBatchCount = photos.filter((p) => p.selectedForBatch).length;
   const autoAppliedCount = photos.filter((p) => p.status === 'auto').length;
