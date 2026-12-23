@@ -77,6 +77,7 @@ export function App() {
   const [mobileInspectorOpen, setMobileInspectorOpen] = useState(false);
 
   const [isLoadingSamples, setIsLoadingSamples] = useState(false);
+  const [isDragActive, setIsDragActive] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress>({
     active: false,
@@ -265,6 +266,61 @@ export function App() {
     } finally {
       setIsLoadingSamples(false);
     }
+  }, [handleFilesAdded, showToast]);
+
+  // Global drag-and-drop and clipboard image import
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
+    const onDragEnter = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      setIsDragActive(true);
+    };
+    const onDragOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      setIsDragActive(true);
+    };
+    const onDragLeave = (event: DragEvent) => {
+      if (event.relatedTarget === null) setIsDragActive(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setIsDragActive(false);
+      const files = Array.from(event.dataTransfer?.files ?? []).filter(isSupportedImageFile);
+      if (files.length > 0) void handleFilesAdded(files);
+      else showToast('Tidak ada file gambar yang didukung. Gunakan JPG, PNG, atau WEBP.', 'warning');
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      const items = Array.from(event.clipboardData?.items ?? []);
+      const images = items
+        .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => file !== null)
+        .map((file, index) => {
+          if (file.name) return file;
+          const extension = file.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+          return new File([file], `paste-${Date.now()}-${index + 1}.${extension}`, { type: file.type });
+        });
+      if (images.length === 0) return;
+      event.preventDefault();
+      void handleFilesAdded(images);
+    };
+    window.addEventListener('dragenter', onDragEnter, true);
+    window.addEventListener('dragover', onDragOver, true);
+    window.addEventListener('dragleave', onDragLeave, true);
+    window.addEventListener('drop', onDrop, true);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter, true);
+      window.removeEventListener('dragover', onDragOver, true);
+      window.removeEventListener('dragleave', onDragLeave, true);
+      window.removeEventListener('drop', onDrop, true);
+      window.removeEventListener('paste', onPaste);
+    };
   }, [handleFilesAdded, showToast]);
 
   // Delete single photo
@@ -821,6 +877,16 @@ export function App() {
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#141416] text-[#e5e5e7]">
+      {isDragActive && (
+        <div className="fixed inset-0 z-[100] pointer-events-none flex items-center justify-center bg-[#101820]/85 backdrop-blur-sm">
+          <div className="rounded-2xl border-2 border-dashed border-blue-400 bg-[#172536] px-10 py-12 text-center shadow-2xl">
+            <div className="text-4xl mb-3">⬇</div>
+            <p className="text-lg font-semibold text-white">Lepaskan foto di sini</p>
+            <p className="mt-2 text-sm text-blue-200">JPG, PNG, atau WEBP · Maksimal 10 foto</p>
+          </div>
+        </div>
+      )}
+
       {/* Hidden File Input */}
       <input
         ref={fileInputRef}
