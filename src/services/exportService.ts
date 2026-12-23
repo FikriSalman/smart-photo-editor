@@ -6,7 +6,7 @@ import type {
   PhotoItem,
 } from '../engine/types';
 import { DEFAULT_ADJUSTMENTS, SUPPORTED_EXTENSIONS, SUPPORTED_MIME_TYPES } from '../engine/types';
-import { applyAdjustmentsToPixels } from '../engine/imageProcessor';
+import { applyAdjustmentsToPixels, inpaintPixels } from '../engine/imageProcessor';
 import { workerClient } from './workerClient';
 
 export function isSupportedImageFile(file: File): boolean {
@@ -179,7 +179,26 @@ export async function renderFullResolutionBlob(
   const img = await loadImageElement(photo.originalUrl);
   const fullData = extractImageDataFromImage(img);
   let imageData: ImageData;
-  if (photo.selectionMask && photo.selectionMask.length === photo.previewWidth * photo.previewHeight) {
+  let basePixels = fullData.data;
+  if (photo.objectRemovalMask && photo.objectRemovalMask.length === photo.previewWidth * photo.previewHeight) {
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = photo.previewWidth; maskCanvas.height = photo.previewHeight;
+    const maskCtx = maskCanvas.getContext('2d');
+    if (!maskCtx) throw new Error('Gagal menyiapkan mask penghapusan objek.');
+    const rgbaMask = new Uint8ClampedArray(photo.objectRemovalMask.length * 4);
+    for (let i = 0; i < photo.objectRemovalMask.length; i++) rgbaMask[i * 4 + 3] = photo.objectRemovalMask[i];
+    maskCtx.putImageData(new ImageData(rgbaMask, photo.previewWidth, photo.previewHeight), 0, 0);
+    const fullMaskCanvas = document.createElement('canvas');
+    fullMaskCanvas.width = photo.width; fullMaskCanvas.height = photo.height;
+    const fullMaskCtx = fullMaskCanvas.getContext('2d', { willReadFrequently: true });
+    if (!fullMaskCtx) throw new Error('Gagal memperbesar mask penghapusan objek.');
+    fullMaskCtx.drawImage(maskCanvas, 0, 0, photo.width, photo.height);
+    const alpha = fullMaskCtx.getImageData(0, 0, photo.width, photo.height).data;
+    const fullMask = new Uint8Array(photo.width * photo.height);
+    for (let i = 0; i < fullMask.length; i++) fullMask[i] = alpha[i * 4 + 3];
+    basePixels = inpaintPixels(fullData.data, photo.width, photo.height, fullMask, 48);
+  }
+  if ((photo.selectionMask && photo.selectionMask.length === photo.previewWidth * photo.previewHeight) || photo.objectRemovalMask) {
     // Resize the preview-resolution AI mask to the original export dimensions.
     const maskCanvas = document.createElement('canvas');
     maskCanvas.width = photo.previewWidth;
@@ -201,12 +220,12 @@ export async function renderFullResolutionBlob(
     const rgba = fullMaskCtx.getImageData(0, 0, photo.width, photo.height).data;
     const fullMask = new Uint8Array(photo.width * photo.height);
     for (let i = 0; i < fullMask.length; i++) fullMask[i] = rgba[i * 4 + 3];
-    const processed = applyAdjustmentsToPixels(fullData.data, fullData.width, fullData.height, photo.adjustments, fullMask);
+    const processed = applyAdjustmentsToPixels(basePixels, fullData.width, fullData.height, photo.adjustments, fullMask);
     const safePixels = new Uint8ClampedArray(processed.length);
     safePixels.set(processed);
     imageData = new ImageData(safePixels, photo.width, photo.height);
   } else {
-    const result = await workerClient.processImage(fullData, photo.adjustments, false);
+    const result = await workerClient.processImage(new ImageData(new Uint8ClampedArray(basePixels), photo.width, photo.height), photo.adjustments, false);
     imageData = result.imageData;
   }
 
