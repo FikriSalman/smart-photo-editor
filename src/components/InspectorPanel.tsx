@@ -33,6 +33,7 @@ interface InspectorPanelProps {
   onAutoBrightness: () => void;
   onApplyPreset: (preset: Adjustments) => void;
   onSelectionMaskChange: (mask: Uint8Array | null, mode: 'object' | 'background' | null) => void;
+  onRemoveObject: () => void;
   selectionBrushMode: 'add' | 'erase' | 'off';
   selectionBrushSize: number;
   onSelectionBrushModeChange: (mode: 'add' | 'erase' | 'off') => void;
@@ -369,6 +370,12 @@ export function InspectorPanel({
                   </p>
                 </div>
               </>
+            )}
+            {photo?.selectionMask && (
+              <button type="button" onClick={onRemoveObject} disabled={!photo || isProcessing || isSelecting}
+                className="w-full rounded-md bg-rose-500/20 border border-rose-400/50 px-2 py-2 text-[10px] font-semibold text-rose-100 hover:bg-rose-500/30 disabled:opacity-40">
+                Hapus Objek dari Foto
+              </button>
             )}
             {selectionError && <p className="text-[9px] text-rose-300">{selectionError}</p>}
           </section>
