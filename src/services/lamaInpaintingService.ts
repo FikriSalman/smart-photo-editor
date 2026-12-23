@@ -80,7 +80,7 @@ function cropToSquare(image: ImageData, mask: Uint8Array) {
   }
   if (maxX < 0) throw new Error('Area yang akan dihapus kosong.');
   const boxW = maxX - minX + 1, boxH = maxY - minY + 1;
-  const side = Math.min(Math.max(width, height), Math.max(boxW, boxH) * 2.2);
+  const side = Math.min(width, height, Math.max(boxW, boxH) * 2.2);
   const size = Math.max(1, Math.round(side));
   const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
   const sx = Math.max(0, Math.min(width - size, Math.round(cx - size / 2)));
