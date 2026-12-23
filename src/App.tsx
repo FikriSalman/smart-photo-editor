@@ -32,6 +32,7 @@ import { AutoBrightnessView } from './components/AutoBrightnessView';
 import { PhotosGridView } from './components/PhotosGridView';
 import { ExportView } from './components/ExportView';
 import { UpscaleView } from './components/UpscaleView';
+import { ProjectHistoryView } from './components/ProjectHistoryView';
 import { loadLocalProject, saveLocalProject, clearLocalProject } from './services/projectStorage';
 
 interface Toast {
@@ -660,6 +661,18 @@ export function App() {
     await refreshPhotoThumbnailNow(activePhoto, nextAdj);
   }, [activePhoto, refreshPhotoThumbnailNow]);
 
+  const handleRestoreHistoryStep = useCallback((index: number) => {
+    if (!activePhoto) return;
+    const target = photosRef.current.find((photo) => photo.id === activePhoto.id);
+    if (!target || !target.history[index]) return;
+    const nextAdj = cloneAdjustments(target.history[index]);
+    setPhotos((prev) => prev.map((photo) => photo.id === target.id
+      ? { ...photo, adjustments: nextAdj, historyIndex: index, status: deriveStatus(nextAdj, photo.autoAdjustments, photo.isAutoApplied) }
+      : photo));
+    void refreshPhotoThumbnailNow(target, nextAdj);
+    showToast(`Riwayat langkah ${index + 1} dipulihkan.`, 'success');
+  }, [activePhoto, refreshPhotoThumbnailNow, showToast]);
+
   // Apply active photo's manual settings to ALL other photos
   const handleApplyToAll = useCallback(async () => {
     if (!activePhoto || photos.length < 2) return;
@@ -1141,6 +1154,13 @@ export function App() {
             photos={photos}
             activePhoto={activePhoto}
             onSelectPhoto={setActivePhotoId}
+          />
+        )}
+
+        {activeSection === 'history' && (
+          <ProjectHistoryView
+            photo={activePhoto}
+            onRestore={handleRestoreHistoryStep}
           />
         )}
 
