@@ -42,6 +42,9 @@ interface CanvasStageProps {
     lum: number[],
     rgb: { r: number[]; g: number[]; b: number[] },
   ) => void;
+  selectionBrushMode: 'add' | 'erase' | 'off';
+  selectionBrushSize: number;
+  onSelectionMaskEdit: (mask: Uint8Array) => void;
 }
 
 export function CanvasStage({
@@ -57,6 +60,9 @@ export function CanvasStage({
   onFilesDropped,
   onLoadSamples,
   onLiveHistogram,
+  selectionBrushMode,
+  selectionBrushSize,
+  onSelectionMaskEdit,
 }: CanvasStageProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editedCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -64,6 +70,8 @@ export function CanvasStage({
   const selectionCanvasRef = useRef<HTMLCanvasElement>(null);
   const sourceDataRef = useRef<{ id: string; imageData: ImageData } | null>(null);
   const histTimerRef = useRef<number | null>(null);
+  const brushMaskRef = useRef<Uint8Array | null>(null);
+  const brushLastPointRef = useRef<{ x: number; y: number } | null>(null);
 
   const [compareMode, setCompareMode] = useState<'off' | 'split' | 'before'>('off');
   const [splitPos, setSplitPos] = useState(50); // percentage 0..100
@@ -278,6 +286,73 @@ export function CanvasStage({
 
   const handleStagePointerUp = () => {
     setIsPanning(false);
+  };
+
+  const paintSelectionBrush = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (!photo || selectionBrushMode === 'off' || !photo.selectionMask) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const canvas = event.currentTarget;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(photo.previewWidth - 1, ((event.clientX - rect.left) / rect.width) * photo.previewWidth));
+    const y = Math.max(0, Math.min(photo.previewHeight - 1, ((event.clientY - rect.top) / rect.height) * photo.previewHeight));
+    if (!brushMaskRef.current || brushMaskRef.current.length !== photo.selectionMask.length) {
+      brushMaskRef.current = new Uint8Array(photo.selectionMask);
+    }
+    const mask = brushMaskRef.current;
+    const radius = Math.max(2, (selectionBrushSize / Math.max(1, rect.width)) * photo.previewWidth / 2);
+    const paintAt = (cx: number, cy: number) => {
+      const x0 = Math.max(0, Math.floor(cx - radius - 1));
+      const x1 = Math.min(photo.previewWidth - 1, Math.ceil(cx + radius + 1));
+      const y0 = Math.max(0, Math.floor(cy - radius - 1));
+      const y1 = Math.min(photo.previewHeight - 1, Math.ceil(cy + radius + 1));
+      for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
+        const distance = Math.hypot(px - cx, py - cy);
+        if (distance > radius + 1) continue;
+        const falloff = distance <= radius * 0.78 ? 1 : Math.max(0, Math.min(1, (radius + 1 - distance) / (radius * 0.22 + 1)));
+        const index = py * photo.previewWidth + px;
+        if (selectionBrushMode === 'add') mask[index] = Math.round(mask[index] + (255 - mask[index]) * falloff);
+        else mask[index] = Math.round(mask[index] * (1 - falloff));
+      }
+    };
+    const last = brushLastPointRef.current;
+    if (last) {
+      const distance = Math.hypot(x - last.x, y - last.y);
+      const steps = Math.max(1, Math.ceil(distance / Math.max(1, radius * 0.35)));
+      for (let step = 1; step <= steps; step++) {
+        const t = step / steps;
+        paintAt(last.x + (x - last.x) * t, last.y + (y - last.y) * t);
+      }
+    } else paintAt(x, y);
+    brushLastPointRef.current = { x, y };
+    const overlay = selectionCanvasRef.current?.getContext('2d');
+    if (overlay) {
+      const pixels = new Uint8ClampedArray(mask.length * 4);
+      for (let i = 0; i < mask.length; i++) {
+        pixels[i * 4] = 48; pixels[i * 4 + 1] = 150; pixels[i * 4 + 2] = 255;
+        pixels[i * 4 + 3] = Math.round(mask[i] * 0.38);
+      }
+      overlay.putImageData(new ImageData(pixels, photo.previewWidth, photo.previewHeight), 0, 0);
+    }
+  };
+
+  const handleBrushPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (selectionBrushMode === 'off' || !photo?.selectionMask) return;
+    brushMaskRef.current = new Uint8Array(photo.selectionMask);
+    brushLastPointRef.current = null;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    paintSelectionBrush(event);
+  };
+  const handleBrushPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (event.buttons !== 1 || selectionBrushMode === 'off') return;
+    paintSelectionBrush(event);
+  };
+  const handleBrushPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (brushMaskRef.current) onSelectionMaskEdit(new Uint8Array(brushMaskRef.current));
+    brushMaskRef.current = null;
+    brushLastPointRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    event.stopPropagation();
   };
 
   const updateSplitFromClientX = useCallback((clientX: number, rect: DOMRect) => {
@@ -507,9 +582,13 @@ export function CanvasStage({
               {/* AI selection preview overlay */}
               <canvas
                 ref={selectionCanvasRef}
-                className="absolute inset-0 block w-full h-full pointer-events-none"
-                style={{ opacity: showOriginalFull ? 0 : 1 }}
+                className={`absolute inset-0 block w-full h-full ${selectionBrushMode !== 'off' && photo?.selectionMask ? 'pointer-events-auto touch-none' : 'pointer-events-none'}`}
+                style={{ opacity: showOriginalFull ? 0 : 1, cursor: selectionBrushMode === 'add' ? 'cell' : selectionBrushMode === 'erase' ? 'crosshair' : 'default' }}
                 aria-label="AI selection preview"
+                onPointerDown={handleBrushPointerDown}
+                onPointerMove={handleBrushPointerMove}
+                onPointerUp={handleBrushPointerUp}
+                onPointerCancel={handleBrushPointerUp}
               />
 
               {/* Split Curtain Divider Handle */}
