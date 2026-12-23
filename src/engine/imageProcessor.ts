@@ -273,6 +273,50 @@ export function applyAdjustmentsToPixels(
 }
 
 /**
+ * Local diffusion inpainting for small selected regions. This is not generative AI;
+ * it works best on small objects over smooth or repetitive backgrounds.
+ */
+export function inpaintPixels(source: Uint8ClampedArray, width: number, height: number, mask: Uint8Array, maxPasses = 48): Uint8ClampedArray {
+  if (mask.length !== width * height) return new Uint8ClampedArray(source);
+  const output = new Uint8ClampedArray(source);
+  const unknown = new Uint8Array(mask.length);
+  for (let i = 0; i < mask.length; i++) unknown[i] = mask[i] >= 128 ? 1 : 0;
+  const offsets = [-width - 1, -width, -width + 1, -1, 1, width - 1, width, width + 1];
+  for (let pass = 0; pass < maxPasses; pass++) {
+    const previous = new Uint8ClampedArray(output);
+    const next = new Uint8Array(unknown);
+    let filled = 0;
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+      const p = y * width + x;
+      if (!unknown[p]) continue;
+      let r = 0, g = 0, b = 0, weights = 0;
+      for (const offset of offsets) {
+        const n = p + offset;
+        if (unknown[n]) continue;
+        const w = Math.abs(offset) === width || Math.abs(offset) === 1 ? 1 : 0.707;
+        r += previous[n * 4] * w; g += previous[n * 4 + 1] * w; b += previous[n * 4 + 2] * w; weights += w;
+      }
+      if (weights) {
+        output[p * 4] = r / weights; output[p * 4 + 1] = g / weights; output[p * 4 + 2] = b / weights;
+        next[p] = 0; filled++;
+      }
+    }
+    unknown.set(next);
+    if (!filled) break;
+    if (!unknown.some(Boolean)) break;
+  }
+  for (let p = 0; p < mask.length; p++) {
+    const alpha = mask[p] / 255;
+    if (!alpha) continue;
+    const i = p * 4;
+    output[i] = clamp255(source[i] * (1 - alpha) + output[i] * alpha);
+    output[i + 1] = clamp255(source[i + 1] * (1 - alpha) + output[i + 1] * alpha);
+    output[i + 2] = clamp255(source[i + 2] * (1 - alpha) + output[i + 2] * alpha);
+  }
+  return output;
+}
+
+/**
  * Compute normalized luminance & RGB histograms (256 bins each).
  */
 export function computeHistograms(data: Uint8ClampedArray): {
