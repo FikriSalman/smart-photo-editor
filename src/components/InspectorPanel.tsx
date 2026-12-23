@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createSelectionMask } from '../services/selectionService';
 import {
   Check,
   Copy,
@@ -31,6 +32,7 @@ interface InspectorPanelProps {
   onResetSingleSlider: (key: AdjustmentKey) => void;
   onAutoBrightness: () => void;
   onApplyPreset: (preset: Adjustments) => void;
+  onSelectionMaskChange: (mask: Uint8Array | null, mode: 'object' | 'background' | null) => void;
   onRevertToAuto: () => void;
   onApplyToAll: () => void;
   onReset: () => void;
@@ -180,6 +182,7 @@ export function InspectorPanel({
   onResetSingleSlider,
   onAutoBrightness,
   onApplyPreset,
+  onSelectionMaskChange,
   onRevertToAuto,
   onApplyToAll,
   onReset,
@@ -187,6 +190,8 @@ export function InspectorPanel({
   onRedo,
 }: InspectorPanelProps) {
   const [savedPresets, setSavedPresets] = useState<{ name: string; adjustments: Adjustments }[]>([]);
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectionError, setSelectionError] = useState<string | null>(null);
   const [activePresetName, setActivePresetName] = useState<string | null>(null);
   useEffect(() => {
     try {
@@ -216,6 +221,20 @@ export function InspectorPanel({
     { name: 'Peach Blossom', description: 'Peach hangat untuk portrait pasangan', adjustments: { ...DEFAULT_ADJUSTMENTS, brightness: 10, contrast: -7, saturation: 3, exposure: 8, highlights: -19, shadows: 17, temperature: 16, vibrance: 13, clarity: 7, sharpness: 11 } },
     { name: 'Monochrome Elegance', description: 'Hitam putih klasik dan anggun', adjustments: { ...DEFAULT_ADJUSTMENTS, brightness: 6, contrast: 17, saturation: -100, exposure: 3, highlights: -22, shadows: 18, temperature: 0, vibrance: -100, clarity: 19, sharpness: 17 } },
   ];
+
+  const runAiSelection = async (mode: 'object' | 'background') => {
+    if (!photo || isSelecting) return;
+    setIsSelecting(true);
+    setSelectionError(null);
+    try {
+      const mask = await createSelectionMask(photo.previewUrl, photo.previewWidth, photo.previewHeight, mode);
+      onSelectionMaskChange(mask, mode);
+    } catch (error) {
+      setSelectionError(error instanceof Error ? error.message : 'Seleksi AI gagal dijalankan.');
+    } finally {
+      setIsSelecting(false);
+    }
+  };
 
   const saveCurrentPreset = () => {
     if (!photo) return;
@@ -299,6 +318,31 @@ export function InspectorPanel({
             <Sparkles className="w-4 h-4" />
             <span>Auto Brightness</span>
           </button>
+
+          {/* AI Object & Background Selection */}
+          <section className="rounded-lg border border-[#343b49] bg-[#202630] p-2 space-y-2">
+            <div>
+              <div className="text-[11px] font-semibold text-[#dceaff]">AI Object / Background</div>
+              <div className="text-[9px] text-[#9ba9bb]">Seleksi otomatis di browser • model di-cache</div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button type="button" onClick={() => void runAiSelection('object')} disabled={!photo || isProcessing || isSelecting}
+                className="rounded-md bg-[#2f80ed]/20 border border-[#477fbd] px-2 py-1.5 text-[10px] text-[#cfe4ff] hover:bg-[#2f80ed]/30 disabled:opacity-40">
+                {isSelecting ? 'Menganalisis…' : 'Pilih Objek'}
+              </button>
+              <button type="button" onClick={() => void runAiSelection('background')} disabled={!photo || isProcessing || isSelecting}
+                className="rounded-md bg-[#2f80ed]/20 border border-[#477fbd] px-2 py-1.5 text-[10px] text-[#cfe4ff] hover:bg-[#2f80ed]/30 disabled:opacity-40">
+                {isSelecting ? 'Menganalisis…' : 'Pilih Background'}
+              </button>
+            </div>
+            {photo?.selectionMask && (
+              <div className="flex items-center justify-between gap-2 text-[9px] text-emerald-300">
+                <span>Seleksi {photo.selectionMode === 'object' ? 'objek' : 'background'} aktif — adjustment dibatasi ke area ini</span>
+                <button type="button" onClick={() => onSelectionMaskChange(null, null)} className="text-[#b9c8d8] hover:text-white underline">Hapus</button>
+              </div>
+            )}
+            {selectionError && <p className="text-[9px] text-rose-300">{selectionError}</p>}
+          </section>
 
           {/* Wedding color presets */}
         <section className="rounded-lg border border-[#3a3037] bg-[#251f25] p-2 space-y-1.5">
