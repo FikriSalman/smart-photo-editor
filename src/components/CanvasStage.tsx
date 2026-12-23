@@ -61,6 +61,7 @@ export function CanvasStage({
   const containerRef = useRef<HTMLDivElement>(null);
   const editedCanvasRef = useRef<HTMLCanvasElement>(null);
   const originalCanvasRef = useRef<HTMLCanvasElement>(null);
+  const selectionCanvasRef = useRef<HTMLCanvasElement>(null);
   const sourceDataRef = useRef<{ id: string; imageData: ImageData } | null>(null);
   const histTimerRef = useRef<number | null>(null);
 
@@ -153,6 +154,30 @@ export function CanvasStage({
       cancelled = true;
     };
   }, [photo?.id, photo?.previewUrl]);
+
+  // Show a translucent overlay so the user can inspect the AI-selected region.
+  useEffect(() => {
+    const canvas = selectionCanvasRef.current;
+    if (!canvas || !photo) return;
+    const mask = photo.selectionMask;
+    if (!mask || mask.length !== photo.previewWidth * photo.previewHeight) {
+      canvas.width = 0;
+      canvas.height = 0;
+      return;
+    }
+    canvas.width = photo.previewWidth;
+    canvas.height = photo.previewHeight;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const pixels = new Uint8ClampedArray(mask.length * 4);
+    for (let i = 0; i < mask.length; i++) {
+      pixels[i * 4] = 48;
+      pixels[i * 4 + 1] = 150;
+      pixels[i * 4 + 2] = 255;
+      pixels[i * 4 + 3] = Math.round(mask[i] * 0.38);
+    }
+    ctx.putImageData(new ImageData(pixels, photo.previewWidth, photo.previewHeight), 0, 0);
+  }, [photo?.id, photo?.selectionMask, photo?.previewWidth, photo?.previewHeight]);
 
   // Render exact pixel-processed image onto edited canvas whenever adjustments change
   useEffect(() => {
@@ -477,6 +502,14 @@ export function CanvasStage({
                       ? `inset(0 ${100 - splitPos}% 0 0)`
                       : undefined,
                 }}
+              />
+
+              {/* AI selection preview overlay */}
+              <canvas
+                ref={selectionCanvasRef}
+                className="absolute inset-0 block w-full h-full pointer-events-none"
+                style={{ opacity: showOriginalFull ? 0 : 1 }}
+                aria-label="AI selection preview"
               />
 
               {/* Split Curtain Divider Handle */}
