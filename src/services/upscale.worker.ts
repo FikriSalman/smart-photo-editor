@@ -6,7 +6,7 @@ type UpscaleResult = { data: Uint8Array; width: number; height: number; channels
 let modelPromise: Promise<(image: unknown) => Promise<unknown>> | null = null;
 
 function notify(id: number, message: string) {
-  self.postMessage({ id, type: 'progress', message });
+  workerScope.postMessage({ id, type: 'progress', message });
 }
 
 async function getModel(id: number) {
@@ -36,7 +36,12 @@ async function getModel(id: number) {
   return modelPromise;
 }
 
-self.onmessage = async (event: MessageEvent<UpscaleMessage>) => {
+const workerScope = self as unknown as {
+  onmessage: ((event: MessageEvent<UpscaleMessage>) => void) | null;
+  postMessage: (message: unknown, transfer?: Transferable[]) => void;
+};
+
+workerScope.onmessage = async (event: MessageEvent<UpscaleMessage>) => {
   const { id, blob, scale } = event.data;
   try {
     notify(id, 'Membaca foto…');
@@ -53,12 +58,12 @@ self.onmessage = async (event: MessageEvent<UpscaleMessage>) => {
     }
     const result = image as unknown as UpscaleResult;
     const pixels = Uint8Array.from(result.data);
-    self.postMessage(
+    workerScope.postMessage(
       { id, type: 'done', data: pixels.buffer, width: result.width, height: result.height, channels: result.channels ?? 3 },
       [pixels.buffer],
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Proses AI Upscale gagal.';
-    self.postMessage({ id, type: 'error', message });
+    workerScope.postMessage({ id, type: 'error', message });
   }
 };
