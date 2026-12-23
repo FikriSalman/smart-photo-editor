@@ -10,7 +10,7 @@ type OrtApi = {
   InferenceSession: { create(model: ArrayBuffer, options: Record<string, unknown>): Promise<OrtSession> };
 };
 
-const MODEL_URL = 'https://huggingface.co/othytenk/lama-int4-int8/resolve/main/lama_int4_int8_r4.onnx';
+const MODEL_URL = 'https://huggingface.co/othytenk/lama-int4-int8/resolve/b52ebb642126086fe3da1524a3b1d7629ae4c6a9/lama_int4_int8_r4.onnx';
 const ORT_SCRIPT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.30.0/dist/ort.webgpu.min.js';
 const MODEL_CACHE = 'smart-photo-editor-lama-v1';
 let runtimePromise: Promise<OrtApi> | null = null;
@@ -164,12 +164,14 @@ export async function lamaInpaintImageData(image: ImageData, mask: Uint8Array): 
   const outputPixels = resultCtx.getImageData(0, 0, image.width, image.height).data;
   for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
     const p = (sy + y) * image.width + sx + x;
-    const alpha = mask[p] / 255;
-    if (!alpha) continue;
+    // LaMa treats every non-zero mask pixel as a hole. Copy its prediction
+    // instead of blending with the original pixel, which can leave a faint
+    // silhouette/ghost of the removed object along soft mask edges.
+    if (mask[p] === 0) continue;
     const src = (y * sw + x) * 4, dst = p * 4;
-    outputPixels[dst] = Math.round(outputPixels[dst] * (1 - alpha) + patchPixels[src] * alpha);
-    outputPixels[dst + 1] = Math.round(outputPixels[dst + 1] * (1 - alpha) + patchPixels[src + 1] * alpha);
-    outputPixels[dst + 2] = Math.round(outputPixels[dst + 2] * (1 - alpha) + patchPixels[src + 2] * alpha);
+    outputPixels[dst] = patchPixels[src];
+    outputPixels[dst + 1] = patchPixels[src + 1];
+    outputPixels[dst + 2] = patchPixels[src + 2];
   }
   return new Uint8ClampedArray(outputPixels);
 }
