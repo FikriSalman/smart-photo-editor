@@ -198,10 +198,10 @@ export async function renderFullResolutionBlob(
     const fullMask = new Uint8Array(photo.width * photo.height);
     for (let i = 0; i < fullMask.length; i++) fullMask[i] = alpha[i * 4 + 3];
     try {
-      basePixels = await lamaInpaintImageData(fullData, fullMask);
+      basePixels = new Uint8ClampedArray(await lamaInpaintImageData(fullData, fullMask));
     } catch {
       // Keep export available on browsers without a compatible WebGPU/WASM runtime.
-      basePixels = inpaintPixels(fullData.data, photo.width, photo.height, fullMask, 48);
+      basePixels = new Uint8ClampedArray(inpaintPixels(fullData.data, photo.width, photo.height, fullMask, 48));
     }
   }
   if (photo.selectionMask && photo.selectionMask.length === photo.previewWidth * photo.previewHeight) {
