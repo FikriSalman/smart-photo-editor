@@ -102,6 +102,9 @@ export interface PhotoItem {
   /** 8-bit selection mask at preview resolution (0 = untouched, 255 = selected). */
   selectionMask?: Uint8Array | null;
   selectionMode?: 'object' | 'background' | null;
+  /** Per-photo undo/redo snapshots for AI selection and brush edits. */
+  selectionHistory?: (Uint8Array | null)[];
+  selectionHistoryIndex?: number;
   autoAdjustments: Adjustments | null;
   analysis: AutoAnalysis | null;
   isAutoApplied: boolean;
