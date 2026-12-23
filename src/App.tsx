@@ -627,7 +627,7 @@ export function App() {
             : cloneAdjustments(activePhoto.adjustments);
 
         const { history, historyIndex } = pushHistory(p, nextAdj);
-        const thumb = await renderThumbnailFromSource(p.previewUrl, nextAdj);
+        const thumb = await renderThumbnailFromSource(p.previewUrl, nextAdj, 240, p.selectionMask, p.previewWidth, p.previewHeight);
 
         setPhotos((prev) =>
           prev.map((item) =>
