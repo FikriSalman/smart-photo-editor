@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { Download, Eye, EyeOff, ImagePlus, Layers, Minus, Plus, Trash2, ArrowDown, ArrowUp, Paintbrush, Eraser } from 'lucide-react';
 
 type BlendMode = 'source-over' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'soft-light' | 'hard-light';
@@ -80,7 +81,7 @@ export function LayersMaskView() {
     const next = [...prev]; [next[index], next[nextIndex]] = [next[nextIndex], next[index]]; return next;
   });
 
-  const paintMask = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const paintMask = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (!active || !drawingRef.current) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const canvas = event.currentTarget;
