@@ -88,10 +88,26 @@ export function CanvasStage({
   const [stageSize, setStageSize] = useState({ w: 800, h: 600 });
   const [canvasReadyId, setCanvasReadyId] = useState<string | null>(null);
   const [holdBefore, setHoldBefore] = useState(false);
-  const inpaintedPreviewPixels = useMemo(() => {
+  const [inpaintedPreviewPixels, setInpaintedPreviewPixels] = useState<Uint8ClampedArray | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
     const cached = sourceDataRef.current;
-    if (!photo || canvasReadyId !== photo.id || !photo.objectRemovalMask || !cached) return null;
-    return inpaintPixels(cached.imageData.data, cached.imageData.width, cached.imageData.height, photo.objectRemovalMask);
+    if (!photo || canvasReadyId !== photo.id || !photo.objectRemovalMask || !cached) {
+      setInpaintedPreviewPixels(null);
+      return;
+    }
+    setInpaintedPreviewPixels(null);
+    void import('../services/lamaInpaintingService').then(({ lamaInpaintImageData }) =>
+      lamaInpaintImageData(cached.imageData, photo.objectRemovalMask!)
+    ).then((pixels) => {
+      if (!cancelled) setInpaintedPreviewPixels(pixels);
+    }).catch(() => {
+      if (!cancelled) setInpaintedPreviewPixels(
+        inpaintPixels(cached.imageData.data, cached.imageData.width, cached.imageData.height, photo.objectRemovalMask!)
+      );
+    });
+    return () => { cancelled = true; };
   }, [photo?.id, photo?.objectRemovalMask, canvasReadyId]);
 
   // Track container dimensions for Fit-to-Screen math
