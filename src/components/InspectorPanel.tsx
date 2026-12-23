@@ -188,6 +188,7 @@ export function InspectorPanel({
   onAutoBrightness,
   onApplyPreset,
   onSelectionMaskChange,
+  onRemoveObject,
   selectionBrushMode,
   selectionBrushSize,
   onSelectionBrushModeChange,
