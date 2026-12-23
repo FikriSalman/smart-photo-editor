@@ -60,6 +60,7 @@ export async function renderThumbnailFromSource(
   previewUrl: string,
   adjustments: Adjustments,
   maxSize = 240,
+  selectionMask?: Uint8Array | null,
 ): Promise<string> {
   const img = await loadImageElement(previewUrl);
   const imgData = extractImageDataFromImage(img, maxSize);
@@ -68,6 +69,7 @@ export async function renderThumbnailFromSource(
     imgData.width,
     imgData.height,
     adjustments,
+    selectionMask && selectionMask.length === imgData.width * imgData.height ? selectionMask : null,
   );
   const canvas = document.createElement('canvas');
   canvas.width = imgData.width;
@@ -153,11 +155,35 @@ export async function renderFullResolutionBlob(
 ): Promise<Blob> {
   const img = await loadImageElement(photo.originalUrl);
   const fullData = extractImageDataFromImage(img);
-  const { imageData } = await workerClient.processImage(
-    fullData,
-    photo.adjustments,
-    false,
-  );
+  let imageData: ImageData;
+  if (photo.selectionMask && photo.selectionMask.length === photo.previewWidth * photo.previewHeight) {
+    // Resize the preview-resolution AI mask to the original export dimensions.
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = photo.previewWidth;
+    maskCanvas.height = photo.previewHeight;
+    const maskCtx = maskCanvas.getContext('2d');
+    if (!maskCtx) throw new Error('Gagal menyiapkan mask seleksi untuk export.');
+    const maskPixels = new Uint8ClampedArray(photo.selectionMask.length * 4);
+    for (let i = 0; i < photo.selectionMask.length; i++) {
+      maskPixels[i * 4] = maskPixels[i * 4 + 1] = maskPixels[i * 4 + 2] = 255;
+      maskPixels[i * 4 + 3] = photo.selectionMask[i];
+    }
+    maskCtx.putImageData(new ImageData(maskPixels, photo.previewWidth, photo.previewHeight), 0, 0);
+    const fullMaskCanvas = document.createElement('canvas');
+    fullMaskCanvas.width = photo.width;
+    fullMaskCanvas.height = photo.height;
+    const fullMaskCtx = fullMaskCanvas.getContext('2d', { willReadFrequently: true });
+    if (!fullMaskCtx) throw new Error('Gagal memperbesar mask seleksi.');
+    fullMaskCtx.drawImage(maskCanvas, 0, 0, photo.width, photo.height);
+    const rgba = fullMaskCtx.getImageData(0, 0, photo.width, photo.height).data;
+    const fullMask = new Uint8Array(photo.width * photo.height);
+    for (let i = 0; i < fullMask.length; i++) fullMask[i] = rgba[i * 4 + 3];
+    const processed = applyAdjustmentsToPixels(fullData.data, fullData.width, fullData.height, photo.adjustments, fullMask);
+    imageData = new ImageData(processed, photo.width, photo.height);
+  } else {
+    const result = await workerClient.processImage(fullData, photo.adjustments, false);
+    imageData = result.imageData;
+  }
 
   const canvas = document.createElement('canvas');
   canvas.width = photo.width;
