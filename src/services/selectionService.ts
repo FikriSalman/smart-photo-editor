@@ -81,5 +81,30 @@ export async function createSelectionMask(
   const rgba = resizedCtx.getImageData(0, 0, width, height).data;
   const output = new Uint8Array(width * height);
   for (let i = 0; i < output.length; i++) output[i] = rgba[i * 4 + 3];
-  return output;
+
+  // Feather jagged segmentation edges so selective adjustments blend naturally.
+  const radius = 2;
+  const horizontal = new Uint8Array(output.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sum = 0; let count = 0;
+      for (let dx = -radius; dx <= radius; dx++) {
+        const sx = Math.max(0, Math.min(width - 1, x + dx));
+        sum += output[y * width + sx]; count++;
+      }
+      horizontal[y * width + x] = Math.round(sum / count);
+    }
+  }
+  const feathered = new Uint8Array(output.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sum = 0; let count = 0;
+      for (let dy = -radius; dy <= radius; dy++) {
+        const sy = Math.max(0, Math.min(height - 1, y + dy));
+        sum += horizontal[sy * width + x]; count++;
+      }
+      feathered[y * width + x] = Math.round(sum / count);
+    }
+  }
+  return feathered;
 }
