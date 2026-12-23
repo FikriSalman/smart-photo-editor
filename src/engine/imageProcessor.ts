@@ -35,11 +35,11 @@ export function applyAdjustmentsToPixels(
     vibrance,
     clarity,
     noiseReduction,
-    hue,
-    tint,
-    shadowTint,
-    midtoneTint,
-    highlightTint,
+    hue = 0,
+    tint = 0,
+    shadowTint = 0,
+    midtoneTint = 0,
+    highlightTint = 0,
   } = adjustments;
 
   const hasExposure = exposure !== 0;
