@@ -78,6 +78,8 @@ export function App() {
 
   const [isLoadingSamples, setIsLoadingSamples] = useState(false);
   const [isDragActive, setIsDragActive] = useState(false);
+  const [selectionBrushMode, setSelectionBrushMode] = useState<'add' | 'erase' | 'off'>('off');
+  const [selectionBrushSize, setSelectionBrushSize] = useState(36);
   const [isExporting, setIsExporting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress>({
     active: false,
@@ -340,7 +342,21 @@ export function App() {
     [activePhotoId, showToast],
   );
 
+  const handleSelectionBrushModeChange = useCallback((mode: 'add' | 'erase' | 'off') => {
+    setSelectionBrushMode(mode);
+  }, []);
+  const handleSelectionBrushSizeChange = useCallback((size: number) => {
+    setSelectionBrushSize(size);
+  }, []);
+  const handleSelectionMaskEdit = useCallback((mask: Uint8Array) => {
+    if (!activePhotoId) return;
+    setPhotos((prev) => prev.map((photo) => photo.id === activePhotoId
+      ? { ...photo, selectionMask: mask }
+      : photo));
+  }, [activePhotoId]);
+
   const handleSelectionMaskChange = useCallback((mask: Uint8Array | null, mode: 'object' | 'background' | null) => {
+    setSelectionBrushMode('off');
     if (!activePhotoId) return;
     setPhotos((prev) => prev.map((photo) => photo.id === activePhotoId
       ? { ...photo, selectionMask: mask, selectionMode: mode }
@@ -950,6 +966,9 @@ export function App() {
             onFilesDropped={(files) => void handleFilesAdded(files)}
             onLoadSamples={() => void handleLoadSamples()}
             onLiveHistogram={handleLiveHistogram}
+            selectionBrushMode={selectionBrushMode}
+            selectionBrushSize={selectionBrushSize}
+            onSelectionMaskEdit={handleSelectionMaskEdit}
           />
         )}
 
@@ -1030,6 +1049,10 @@ export function App() {
           onAutoBrightness={() => void handleAutoBrightnessSingle()}
           onApplyPreset={handleApplyPreset}
           onSelectionMaskChange={handleSelectionMaskChange}
+          selectionBrushMode={selectionBrushMode}
+          selectionBrushSize={selectionBrushSize}
+          onSelectionBrushModeChange={handleSelectionBrushModeChange}
+          onSelectionBrushSizeChange={handleSelectionBrushSizeChange}
           onRevertToAuto={() => void handleRevertToAuto()}
           onApplyToAll={() => void handleApplyToAll()}
           onReset={() => void handleResetActivePhoto()}
