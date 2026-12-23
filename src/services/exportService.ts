@@ -7,6 +7,7 @@ import type {
 } from '../engine/types';
 import { DEFAULT_ADJUSTMENTS, SUPPORTED_EXTENSIONS, SUPPORTED_MIME_TYPES } from '../engine/types';
 import { applyAdjustmentsToPixels, inpaintPixels } from '../engine/imageProcessor';
+import { lamaInpaintImageData } from './lamaInpaintingService';
 import { workerClient } from './workerClient';
 
 export function isSupportedImageFile(file: File): boolean {
@@ -196,7 +197,12 @@ export async function renderFullResolutionBlob(
     const alpha = fullMaskCtx.getImageData(0, 0, photo.width, photo.height).data;
     const fullMask = new Uint8Array(photo.width * photo.height);
     for (let i = 0; i < fullMask.length; i++) fullMask[i] = alpha[i * 4 + 3];
-    basePixels = new Uint8ClampedArray(inpaintPixels(fullData.data, photo.width, photo.height, fullMask, 48));
+    try {
+      basePixels = await lamaInpaintImageData(fullData, fullMask);
+    } catch {
+      // Keep export available on browsers without a compatible WebGPU/WASM runtime.
+      basePixels = inpaintPixels(fullData.data, photo.width, photo.height, fullMask, 48);
+    }
   }
   if (photo.selectionMask && photo.selectionMask.length === photo.previewWidth * photo.previewHeight) {
     // Resize the preview-resolution AI mask to the original export dimensions.
