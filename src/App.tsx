@@ -80,6 +80,7 @@ export function App() {
   const [isDragActive, setIsDragActive] = useState(false);
   const [selectionBrushMode, setSelectionBrushMode] = useState<'add' | 'erase' | 'off'>('off');
   const [selectionBrushSize, setSelectionBrushSize] = useState(36);
+  const [isRemovingObject, setIsRemovingObject] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [batchProgress, setBatchProgress] = useState<BatchProgress>({
     active: false,
@@ -386,8 +387,14 @@ export function App() {
     setPhotos((prev) => prev.map((p) => p.id === activePhoto.id
       ? { ...p, objectRemovalMask: new Uint8Array(activePhoto.selectionMask!), objectRemovalHistory: history, objectRemovalHistoryIndex: history.length - 1 }
       : p));
-    showToast('Penghapusan lokal diterapkan. Hasil terbaik untuk objek kecil dan latar sederhana; gunakan Undo jika hasil belum rapi.', 'info');
+    showToast('AI Object Remover LaMa sedang mengisi area yang dipilih. Proses berjalan lokal di browser.', 'info');
   }, [activePhoto, showToast]);
+
+  const handleObjectRemovalProcessingChange = useCallback((processing: boolean, usedFallback = false) => {
+    setIsRemovingObject(processing);
+    if (usedFallback) showToast('Model AI tidak dapat dijalankan di browser ini. Hasil sementara dibuat dengan metode lokal dasar.', 'warning');
+    else if (!processing) showToast('AI Object Remover selesai. Periksa hasilnya dan gunakan Undo jika perlu.', 'success');
+  }, [showToast]);
 
   // Real-time manual slider change (updates ONLY active photo!)
   const handleChangeAdjustment = useCallback(
@@ -1026,6 +1033,7 @@ export function App() {
             selectionBrushMode={selectionBrushMode}
             selectionBrushSize={selectionBrushSize}
             onSelectionMaskEdit={handleSelectionMaskEdit}
+            onObjectRemovalProcessingChange={handleObjectRemovalProcessingChange}
           />
         )}
 
@@ -1097,7 +1105,7 @@ export function App() {
           liveHistogram={liveHistogram}
           liveRgbHistogram={liveRgbHistogram}
           totalPhotos={photos.length}
-          isProcessing={batchProgress.active || isExporting}
+          isProcessing={batchProgress.active || isExporting || isRemovingObject}
           mobileOpen={mobileInspectorOpen}
           onCloseMobile={() => setMobileInspectorOpen(false)}
           onChangeAdjustment={handleChangeAdjustment}
