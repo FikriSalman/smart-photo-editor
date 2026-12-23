@@ -13,10 +13,7 @@ async function getUpscaler(): Promise<ImageToImagePipeline> {
         model: string,
         options?: Record<string, unknown>,
       ) => Promise<ImageToImagePipeline>;
-      return createPipeline('image-to-image', 'Xenova/swin2SR-classical-sr-x2-64', {
-        device: 'webgpu',
-        dtype: 'fp32',
-      }).catch(() => createPipeline('image-to-image', 'Xenova/swin2SR-classical-sr-x2-64'));
+      return createPipeline('image-to-image', 'Xenova/swin2SR-classical-sr-x2-64', { dtype: 'fp32' });
     })().catch((error) => {
       modelPromise = null;
       throw error;
@@ -69,7 +66,9 @@ export async function upscaleImage(sourceUrl: string, scale: UpscaleScale, onPro
     onProgress?.(passes === 1 ? 'Meningkatkan resolusi 2×…' : `Proses AI tahap ${pass + 1} dari 2…`);
     const result = await upscaler(image);
     const canvas = outputToCanvas(result);
-    image = await RawImage.fromCanvas(canvas);
+    const intermediate = await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Gagal menyiapkan tahap upscale berikutnya.')), 'image/png'));
+    const intermediateUrl = URL.createObjectURL(intermediate);
+    try { image = await RawImage.fromURL(intermediateUrl); } finally { URL.revokeObjectURL(intermediateUrl); }
   }
   const finalCanvas = outputToCanvas(image);
   return new Promise((resolve, reject) => finalCanvas.toBlob((blob) => {
