@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type DragEvent,
@@ -87,6 +88,11 @@ export function CanvasStage({
   const [stageSize, setStageSize] = useState({ w: 800, h: 600 });
   const [canvasReadyId, setCanvasReadyId] = useState<string | null>(null);
   const [holdBefore, setHoldBefore] = useState(false);
+  const inpaintedPreviewPixels = useMemo(() => {
+    const cached = sourceDataRef.current;
+    if (!photo || canvasReadyId !== photo.id || !photo.objectRemovalMask || !cached) return null;
+    return inpaintPixels(cached.imageData.data, cached.imageData.width, cached.imageData.height, photo.objectRemovalMask);
+  }, [photo?.id, photo?.objectRemovalMask, canvasReadyId]);
 
   // Track container dimensions for Fit-to-Screen math
   useLayoutEffect(() => {
@@ -206,9 +212,7 @@ export function CanvasStage({
       origCanvas.getContext('2d')?.putImageData(imageData, 0, 0);
     }
 
-    const basePixels = photo.objectRemovalMask
-      ? inpaintPixels(imageData.data, imageData.width, imageData.height, photo.objectRemovalMask)
-      : imageData.data;
+    const basePixels = inpaintedPreviewPixels ?? imageData.data;
     const outPixels = applyAdjustmentsToPixels(
       basePixels,
       imageData.width,
@@ -236,7 +240,7 @@ export function CanvasStage({
     return () => {
       if (histTimerRef.current) window.clearTimeout(histTimerRef.current);
     };
-  }, [photo?.id, photo?.adjustments, photo?.objectRemovalMask, canvasReadyId, onLiveHistogram]);
+  }, [photo?.id, photo?.adjustments, inpaintedPreviewPixels, canvasReadyId, onLiveHistogram]);
 
   const handleZoomIn = () => setZoom((z) => Math.min(4, Number((z + 0.25).toFixed(2))));
   const handleZoomOut = () => {
