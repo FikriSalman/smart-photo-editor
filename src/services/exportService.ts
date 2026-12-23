@@ -202,7 +202,9 @@ export async function renderFullResolutionBlob(
     const fullMask = new Uint8Array(photo.width * photo.height);
     for (let i = 0; i < fullMask.length; i++) fullMask[i] = rgba[i * 4 + 3];
     const processed = applyAdjustmentsToPixels(fullData.data, fullData.width, fullData.height, photo.adjustments, fullMask);
-    imageData = new ImageData(processed, photo.width, photo.height);
+    const safePixels = new Uint8ClampedArray(processed.length);
+    safePixels.set(processed);
+    imageData = new ImageData(safePixels, photo.width, photo.height);
   } else {
     const result = await workerClient.processImage(fullData, photo.adjustments, false);
     imageData = result.imageData;
