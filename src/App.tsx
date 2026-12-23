@@ -31,6 +31,7 @@ import { BatchView } from './components/BatchView';
 import { AutoBrightnessView } from './components/AutoBrightnessView';
 import { PhotosGridView } from './components/PhotosGridView';
 import { ExportView } from './components/ExportView';
+import { UpscaleView } from './components/UpscaleView';
 
 interface Toast {
   id: string;
@@ -1088,6 +1089,14 @@ export function App() {
             onCommitAdjustment={handleCommitAdjustment}
             onReset={() => void handleResetActivePhoto()}
             onOpenEditor={() => setActiveSection('editor')}
+          />
+        )}
+
+        {activeSection === 'upscale' && (
+          <UpscaleView
+            photos={photos}
+            activePhoto={activePhoto}
+            onSelectPhoto={setActivePhotoId}
           />
         )}
 

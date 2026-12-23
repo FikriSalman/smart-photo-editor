@@ -75,7 +75,8 @@ export type NavSection =
   | 'batch'
   | 'auto'
   | 'editor'
-  | 'export';
+  | 'export'
+  | 'upscale';
 
 export type ExportFormat = 'image/jpeg' | 'image/png' | 'image/webp';
 

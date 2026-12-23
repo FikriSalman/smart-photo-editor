@@ -34,6 +34,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'auto', label: 'Auto Brightness', icon: Sparkles, subtitle: 'Analisis cahaya' },
   { id: 'editor', label: 'Editing Tools', icon: Sliders, subtitle: 'Kanvas & slider' },
   { id: 'export', label: 'Export', icon: Download, subtitle: 'Single & ZIP' },
+  { id: 'upscale', label: 'AI Upscale', icon: Sparkles, subtitle: 'Perbesar resolusi foto' },
 ];
 
 export function Sidebar({
