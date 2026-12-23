@@ -99,6 +99,9 @@ export interface PhotoItem {
   thumbnailUrl: string; // Live edited thumbnail data URL
   originalThumbnailUrl: string; // Untouched thumbnail for comparison/reset
   adjustments: Adjustments;
+  /** 8-bit selection mask at preview resolution (0 = untouched, 255 = selected). */
+  selectionMask?: Uint8Array | null;
+  selectionMode?: 'object' | 'background' | null;
   autoAdjustments: Adjustments | null;
   analysis: AutoAnalysis | null;
   isAutoApplied: boolean;
