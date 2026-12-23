@@ -97,6 +97,7 @@ export function CanvasStage({
     const cached = sourceDataRef.current;
     if (!photo || canvasReadyId !== photo.id || !photo.objectRemovalMask || !cached) {
       setInpaintedPreviewPixels(null);
+      onObjectRemovalProcessingChange(false);
       return;
     }
     setInpaintedPreviewPixels(null);
